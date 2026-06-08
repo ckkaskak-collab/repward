@@ -1,7 +1,7 @@
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
 import { getTrainingDayForRollingIndex } from '@/domain/schedule';
-import { ExerciseTemplate, RhythmType, TrainingDayTemplate, TrainingPlan } from '@/types/training';
+import { ExerciseTemplate, RhythmType, SetLog, TrainingDayTemplate, TrainingPlan } from '@/types/training';
 
 export type ActiveProgram = {
   plan: TrainingPlan;
@@ -15,6 +15,12 @@ export type WorkoutHistoryRecord = {
   dayName: string;
   completedExercises: number;
   totalVolume: number;
+  exercises?: WorkoutHistoryExercise[];
+};
+
+export type WorkoutHistoryExercise = {
+  exerciseName: string;
+  sets: SetLog[];
 };
 
 export type CreatePlanInput = {

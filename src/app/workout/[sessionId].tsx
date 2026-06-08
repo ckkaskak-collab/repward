@@ -58,6 +58,10 @@ export default function WorkoutScreen() {
       dayName: trainingDay.name,
       completedExercises: logs.length,
       totalVolume: Math.round(summary.totalVolume),
+      exercises: logs.map((log) => ({
+        exerciseName: exercises.find((exercise) => exercise.id === log.exerciseTemplateId)?.name ?? '未命名动作',
+        sets: log.sets,
+      })),
     });
     router.push('/workout/summary');
   }

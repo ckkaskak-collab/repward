@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { useAppState } from '@/state/appState';
@@ -6,6 +7,7 @@ import { labColors, labSpacing } from '@/theme/lab';
 
 export default function HistoryScreen() {
   const { activeProgram, workoutHistory } = useAppState();
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   if (!activeProgram) {
     return (
@@ -30,14 +32,38 @@ export default function HistoryScreen() {
           <Text style={styles.note}>还没有训练记录。完成一次训练后，这里会显示训练日、动作数量和总容量。</Text>
         ) : null}
         {workoutHistory.map((item) => (
-          <View key={item.id} style={styles.historyItem}>
+          <Pressable
+            key={item.id}
+            onPress={() => setExpandedId((current) => (current === item.id ? null : item.id))}
+            style={styles.historyItem}
+          >
             <View style={styles.historyHeader}>
               <Text style={styles.date}>{item.date}</Text>
               <Badge tone="green">已完成</Badge>
             </View>
             <DataRow label={item.dayName} value={`${item.completedExercises} 个动作`} />
             <DataRow label="总容量" value={`${item.totalVolume} kg`} />
-          </View>
+            {expandedId === item.id ? (
+              <View style={styles.detailBox}>
+                {item.exercises?.length ? (
+                  item.exercises.map((exercise, exerciseIndex) => (
+                    <View key={`${exercise.exerciseName}-${exerciseIndex}`} style={styles.exerciseDetail}>
+                      <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
+                      {exercise.sets.map((set) => (
+                        <DataRow
+                          key={set.setIndex}
+                          label={`第 ${set.setIndex} 组`}
+                          value={`${set.weight}kg · ${set.reps} 次 · RPE ${set.rpe}`}
+                        />
+                      ))}
+                    </View>
+                  ))
+                ) : (
+                  <Text style={styles.note}>这条旧记录没有保存组明细。</Text>
+                )}
+              </View>
+            ) : null}
+          </Pressable>
         ))}
       </Panel>
     </LabScreen>
@@ -67,5 +93,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     fontWeight: '700',
+  },
+  detailBox: {
+    gap: labSpacing.md,
+    paddingTop: labSpacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: labColors.rail,
+  },
+  exerciseDetail: {
+    gap: 6,
+  },
+  exerciseName: {
+    color: labColors.text,
+    fontSize: 14,
+    fontWeight: '900',
   },
 });
