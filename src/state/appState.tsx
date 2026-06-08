@@ -9,6 +9,14 @@ export type ActiveProgram = {
   exercises: ExerciseTemplate[];
 };
 
+export type WorkoutHistoryRecord = {
+  id: string;
+  date: string;
+  dayName: string;
+  completedExercises: number;
+  totalVolume: number;
+};
+
 export type CreatePlanInput = {
   name: string;
   splitCount: number;
@@ -33,6 +41,7 @@ export type OnboardingDraft = CreatePlanInput;
 
 type AppStateValue = {
   activeProgram: ActiveProgram | null;
+  workoutHistory: WorkoutHistoryRecord[];
   draft: OnboardingDraft;
   updateDraft: (patch: Partial<OnboardingDraft>) => void;
   updateDayName: (index: number, name: string) => void;
@@ -45,6 +54,7 @@ type AppStateValue = {
   deleteExercise: (exerciseId: string) => void;
   createProgram: (input: CreatePlanInput) => void;
   saveDraftAsProgram: () => void;
+  addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'id' | 'date'>) => void;
   advancePlan: () => void;
   clearProgram: () => void;
 };
@@ -52,6 +62,7 @@ type AppStateValue = {
 const AppStateContext = createContext<AppStateValue | null>(null);
 const ACTIVE_PROGRAM_STORAGE_KEY = 'fitness-app.active-program.v0';
 const DRAFT_STORAGE_KEY = 'fitness-app.onboarding-draft.v0';
+const WORKOUT_HISTORY_STORAGE_KEY = 'fitness-app.workout-history.v0';
 
 const defaultExercise: DraftExercise = {
   name: '',
@@ -119,6 +130,9 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     readStoredJson<ActiveProgram>(ACTIVE_PROGRAM_STORAGE_KEY),
   );
   const [draft, setDraft] = useState<OnboardingDraft>(() => readStoredJson<OnboardingDraft>(DRAFT_STORAGE_KEY) ?? createInitialDraft());
+  const [workoutHistory, setWorkoutHistory] = useState<WorkoutHistoryRecord[]>(() =>
+    readStoredJson<WorkoutHistoryRecord[]>(WORKOUT_HISTORY_STORAGE_KEY) ?? [],
+  );
 
   useEffect(() => {
     if (activeProgram) {
@@ -131,6 +145,10 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     writeStoredJson(DRAFT_STORAGE_KEY, draft);
   }, [draft]);
+
+  useEffect(() => {
+    writeStoredJson(WORKOUT_HISTORY_STORAGE_KEY, workoutHistory);
+  }, [workoutHistory]);
 
   function createProgramFromInput(input: CreatePlanInput) {
     const planId = `plan-${Date.now()}`;
@@ -184,6 +202,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   const value = useMemo<AppStateValue>(
     () => ({
       activeProgram,
+      workoutHistory,
       draft,
       updateDraft(patch) {
         setDraft((current) => {
@@ -323,6 +342,19 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       saveDraftAsProgram() {
         createProgramFromInput(draft);
       },
+      addWorkoutHistory(record) {
+        setWorkoutHistory((current) => [
+          {
+            ...record,
+            id: `history-${Date.now()}`,
+            date: new Date().toLocaleDateString('zh-CN', {
+              month: '2-digit',
+              day: '2-digit',
+            }),
+          },
+          ...current,
+        ]);
+      },
       advancePlan() {
         setActiveProgram((current) =>
           current
@@ -343,10 +375,11 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       },
       clearProgram() {
         setActiveProgram(null);
+        setWorkoutHistory([]);
         setDraft(createInitialDraft());
       },
     }),
-    [activeProgram, draft],
+    [activeProgram, draft, workoutHistory],
   );
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

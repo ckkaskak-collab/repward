@@ -11,7 +11,7 @@ import { createInitialExerciseLogs, saveWorkoutSummary } from '@/state/workoutSt
 
 export default function WorkoutScreen() {
   const { sessionId = 'today' } = useLocalSearchParams<{ sessionId: string }>();
-  const { activeProgram } = useAppState();
+  const { activeProgram, addWorkoutHistory } = useAppState();
   const day = activeProgram ? getTrainingDayForRollingIndex(activeProgram.plan, activeProgram.trainingDays) : null;
   const exercises = useMemo(
     () =>
@@ -37,6 +37,7 @@ export default function WorkoutScreen() {
     );
   }
   const program = activeProgram;
+  const trainingDay = day;
 
   function updateSet(exerciseId: string, setIndex: number, patch: Partial<SetLog>) {
     setLogs((current) =>
@@ -52,7 +53,12 @@ export default function WorkoutScreen() {
   }
 
   function completeWorkout() {
-    saveWorkoutSummary(sessionId, logs, exercises, getTodaySessionType(program.plan));
+    const summary = saveWorkoutSummary(sessionId, logs, exercises, getTodaySessionType(program.plan));
+    addWorkoutHistory({
+      dayName: trainingDay.name,
+      completedExercises: logs.length,
+      totalVolume: Math.round(summary.totalVolume),
+    });
     router.push('/workout/summary');
   }
 

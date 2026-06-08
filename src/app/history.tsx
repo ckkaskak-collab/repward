@@ -5,7 +5,7 @@ import { useAppState } from '@/state/appState';
 import { labColors, labSpacing } from '@/theme/lab';
 
 export default function HistoryScreen() {
-  const { activeProgram } = useAppState();
+  const { activeProgram, workoutHistory } = useAppState();
 
   if (!activeProgram) {
     return (
@@ -20,31 +20,23 @@ export default function HistoryScreen() {
     );
   }
 
-  const records = [
-    {
-      id: 'empty',
-      date: '等待首次训练',
-      dayName: activeProgram.trainingDays[0]?.name ?? '今日训练',
-      volume: 0,
-      signal: '未开始',
-      note: '完成一次今日训练后，训练总结会成为下一条历史记录的来源。',
-    },
-  ];
-
   return (
     <LabScreen>
       <TopBar label="训练记录" title="最近训练" action={<ActionButton label="首页" href="/" tone="ghost" />} />
 
       <Panel>
         <SectionTitle>本地训练记录</SectionTitle>
-        {records.map((item) => (
+        {workoutHistory.length === 0 ? (
+          <Text style={styles.note}>还没有训练记录。完成一次训练后，这里会显示训练日、动作数量和总容量。</Text>
+        ) : null}
+        {workoutHistory.map((item) => (
           <View key={item.id} style={styles.historyItem}>
             <View style={styles.historyHeader}>
               <Text style={styles.date}>{item.date}</Text>
-              <Badge tone="neutral">{item.signal}</Badge>
+              <Badge tone="green">已完成</Badge>
             </View>
-            <DataRow label={item.dayName} value={item.volume > 0 ? `${item.volume} kg` : '暂无容量'} />
-            <Text style={styles.note}>{item.note}</Text>
+            <DataRow label={item.dayName} value={`${item.completedExercises} 个动作`} />
+            <DataRow label="总容量" value={`${item.totalVolume} kg`} />
           </View>
         ))}
       </Panel>
