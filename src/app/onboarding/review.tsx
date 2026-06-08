@@ -5,6 +5,7 @@ import { ActionButton, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@
 import { getRhythmLabel } from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
 import { labSpacing } from '@/theme/lab';
+import { RhythmType } from '@/types/training';
 
 export default function ReviewPlanScreen() {
   const { draft, saveDraftAsProgram } = useAppState();
@@ -53,8 +54,8 @@ export default function ReviewPlanScreen() {
   );
 }
 
-function buildPreview(dayNames: string[], rhythmType: 'train_2_rest_1' | 'train_3_rest_1') {
-  const trainDaysBeforeRest = rhythmType === 'train_2_rest_1' ? 2 : 3;
+function buildPreview(dayNames: string[], rhythmType: RhythmType) {
+  const trainDaysBeforeRest = rhythmType === 'train_3_rest_1' ? 3 : 2;
   let trainingCursor = 0;
   return Array.from({ length: 7 }, (_, index) => {
     const rhythmDay = index % (trainDaysBeforeRest + 1);

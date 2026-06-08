@@ -1,7 +1,27 @@
 import { SessionType, TrainingDayTemplate, TrainingPlan } from '@/types/training';
 
 export function getRhythmLabel(rhythmType: TrainingPlan['rhythmType']) {
-  return rhythmType === 'train_2_rest_1' ? '练 2 休 1' : '练 3 休 1';
+  if (rhythmType === 'train_2_rest_1') return '练 2 休 1';
+  if (rhythmType === 'train_3_rest_1') return '练 3 休 1';
+  return '自定义节奏';
+}
+
+export function getPlanRhythmLabel(plan: TrainingPlan) {
+  const { trainDays, restDays } = getRhythmParts(plan);
+  return `练 ${trainDays} 休 ${restDays}`;
+}
+
+export function getRhythmParts(plan: TrainingPlan) {
+  if (plan.rhythmType === 'custom') {
+    return {
+      trainDays: Math.max(1, plan.rhythmTrainDays ?? 2),
+      restDays: Math.max(1, plan.rhythmRestDays ?? 1),
+    };
+  }
+  return {
+    trainDays: plan.rhythmType === 'train_2_rest_1' ? 2 : 3,
+    restDays: 1,
+  };
 }
 
 export function getTodaySessionType(plan: TrainingPlan): SessionType {
@@ -9,10 +29,10 @@ export function getTodaySessionType(plan: TrainingPlan): SessionType {
     return 'deload';
   }
 
-  const trainDaysBeforeRest = plan.rhythmType === 'train_2_rest_1' ? 2 : 3;
-  const rhythmDay = (plan.currentDayIndex - 1) % (trainDaysBeforeRest + 1);
+  const { trainDays, restDays } = getRhythmParts(plan);
+  const rhythmDay = (plan.currentDayIndex - 1) % (trainDays + restDays);
 
-  return rhythmDay === trainDaysBeforeRest ? 'rest' : 'training';
+  return rhythmDay >= trainDays ? 'rest' : 'training';
 }
 
 export function getTrainingDayForRollingIndex(
@@ -20,11 +40,11 @@ export function getTrainingDayForRollingIndex(
   templates: TrainingDayTemplate[],
   dayIndex = plan.currentDayIndex,
 ) {
-  const trainDaysBeforeRest = plan.rhythmType === 'train_2_rest_1' ? 2 : 3;
-  const rhythmBlock = trainDaysBeforeRest + 1;
+  const { trainDays, restDays } = getRhythmParts(plan);
+  const rhythmBlock = trainDays + restDays;
   const completedRhythmBlocks = Math.floor((dayIndex - 1) / rhythmBlock);
   const rhythmDay = (dayIndex - 1) % rhythmBlock;
-  const completedTrainingDays = completedRhythmBlocks * trainDaysBeforeRest + Math.min(rhythmDay, trainDaysBeforeRest);
+  const completedTrainingDays = completedRhythmBlocks * trainDays + Math.min(rhythmDay, trainDays);
   const templateIndex = completedTrainingDays % templates.length;
 
   return [...templates].sort((a, b) => a.orderIndex - b.orderIndex)[templateIndex];

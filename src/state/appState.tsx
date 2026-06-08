@@ -40,6 +40,7 @@ type AppStateValue = {
   addDraftExercise: (dayIndex: number) => void;
   updateTrainingDay: (dayId: string, patch: Partial<TrainingDayTemplate>) => void;
   updateExercise: (exerciseId: string, patch: Partial<ExerciseTemplate>) => void;
+  updatePlan: (patch: Partial<TrainingPlan>) => void;
   addExerciseToDay: (dayId: string, exercise?: Partial<ExerciseTemplate>) => void;
   deleteExercise: (exerciseId: string) => void;
   createProgram: (input: CreatePlanInput) => void;
@@ -247,6 +248,19 @@ export function AppStateProvider({ children }: PropsWithChildren) {
             ? {
                 ...current,
                 exercises: current.exercises.map((exercise) => (exercise.id === exerciseId ? { ...exercise, ...patch } : exercise)),
+              }
+            : current,
+        );
+      },
+      updatePlan(patch) {
+        setActiveProgram((current) =>
+          current
+            ? {
+                ...current,
+                plan: {
+                  ...current.plan,
+                  ...patch,
+                },
               }
             : current,
         );

@@ -1,4 +1,4 @@
-export type RhythmType = 'train_2_rest_1' | 'train_3_rest_1';
+export type RhythmType = 'train_2_rest_1' | 'train_3_rest_1' | 'custom';
 export type SessionType = 'training' | 'rest' | 'deload';
 export type MovementType = 'push' | 'pull' | 'squat' | 'hinge' | 'isolation' | 'core';
 export type SuggestionType =
@@ -16,6 +16,8 @@ export type TrainingPlan = {
   cycleLengthWeeks: number;
   splitCount: number;
   rhythmType: RhythmType;
+  rhythmTrainDays?: number;
+  rhythmRestDays?: number;
   deloadIntervalWeeks: number;
   currentWeek: number;
   currentDayIndex: number;

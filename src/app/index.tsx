@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ActionButton, Badge, DataRow, LabScreen, Metric, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
-import { getNextTrainingPreview, getRhythmLabel, getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
+import { getNextTrainingPreview, getPlanRhythmLabel, getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
 import { labColors, labSpacing } from '@/theme/lab';
 
@@ -48,7 +48,7 @@ export default function HomeScreen() {
         </Text>
         <View style={styles.metricGrid}>
           <Metric label="循环" value={`${plan.currentWeek}/${plan.cycleLengthWeeks}`} tone="blue" />
-          <Metric label="节奏" value={getRhythmLabel(plan.rhythmType)} />
+          <Metric label="节奏" value={getPlanRhythmLabel(plan)} />
           <Metric label="减载" value={plan.deloadIntervalWeeks > 0 ? `第 ${plan.deloadIntervalWeeks + 1} 个循环` : '未设置'} tone="amber" />
         </View>
         <ActionButton label={sessionType === 'rest' ? '仍然训练' : '开始训练'} href="/workout/current" />
