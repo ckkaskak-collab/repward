@@ -92,7 +92,7 @@ export function ActionButton({
 }) {
   const content = (
     <View style={[styles.button, buttonTones[tone]]}>
-      <Text style={[styles.buttonText, tone === 'ghost' && styles.ghostButtonText]}>{label}</Text>
+      <Text style={[styles.buttonText, tone === 'blue' && styles.blueButtonText, tone === 'ghost' && styles.ghostButtonText]}>{label}</Text>
     </View>
   );
 
@@ -142,16 +142,16 @@ const toneStyles = StyleSheet.create({
 
 const badgeTones = StyleSheet.create({
   neutral: { borderColor: labColors.border, backgroundColor: labColors.surfaceElevated },
-  green: { borderColor: 'rgba(184, 255, 61, 0.4)', backgroundColor: 'rgba(184, 255, 61, 0.08)' },
-  blue: { borderColor: 'rgba(57, 217, 255, 0.35)', backgroundColor: 'rgba(57, 217, 255, 0.08)' },
-  amber: { borderColor: 'rgba(255, 184, 77, 0.35)', backgroundColor: 'rgba(255, 184, 77, 0.08)' },
-  red: { borderColor: 'rgba(255, 95, 109, 0.4)', backgroundColor: 'rgba(255, 95, 109, 0.08)' },
+  green: { borderColor: 'rgba(167, 209, 41, 0.55)', backgroundColor: 'rgba(167, 209, 41, 0.16)' },
+  blue: { borderColor: 'rgba(35, 124, 145, 0.32)', backgroundColor: 'rgba(35, 124, 145, 0.08)' },
+  amber: { borderColor: 'rgba(185, 109, 28, 0.32)', backgroundColor: 'rgba(185, 109, 28, 0.08)' },
+  red: { borderColor: 'rgba(201, 77, 67, 0.35)', backgroundColor: 'rgba(201, 77, 67, 0.08)' },
 });
 
 const buttonTones = StyleSheet.create({
   green: { backgroundColor: labColors.green },
   blue: { backgroundColor: labColors.blue },
-  ghost: { backgroundColor: 'transparent', borderColor: labColors.border, borderWidth: 1 },
+  ghost: { backgroundColor: labColors.surface, borderColor: labColors.border, borderWidth: 1 },
 });
 
 const styles = StyleSheet.create({
@@ -171,10 +171,10 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   screen: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
+    paddingHorizontal: 16,
+    paddingTop: 16,
     paddingBottom: 104,
-    gap: 16,
+    gap: 14,
     width: '100%',
   },
   topBar: {
@@ -184,16 +184,16 @@ const styles = StyleSheet.create({
     gap: labSpacing.md,
   },
   kicker: {
-    color: labColors.green,
+    color: labColors.greenDeep,
     fontSize: 12,
     letterSpacing: 0,
     textTransform: 'uppercase',
-    fontWeight: '800',
+    fontWeight: '900',
   },
   title: {
     color: labColors.text,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 25,
+    lineHeight: 31,
     fontWeight: '900',
     marginTop: 4,
   },
@@ -202,17 +202,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: labColors.border,
     borderRadius: labRadius.md,
-    padding: 18,
+    padding: 16,
     gap: labSpacing.md,
+    shadowColor: '#1D2520',
+    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 18,
+    elevation: 2,
   },
   panelAccent: {
-    borderColor: 'rgba(184, 255, 61, 0.38)',
-    backgroundColor: '#111710',
+    borderColor: 'rgba(167, 209, 41, 0.58)',
+    backgroundColor: '#FBFCF5',
   },
   sectionTitle: {
-    color: labColors.soft,
-    fontSize: 13,
-    fontWeight: '800',
+    color: labColors.muted,
+    fontSize: 12,
+    fontWeight: '900',
     textTransform: 'uppercase',
     letterSpacing: 0,
   },
@@ -223,42 +228,47 @@ const styles = StyleSheet.create({
     borderRadius: labRadius.sm,
     backgroundColor: labColors.surfaceElevated,
     borderWidth: 1,
-    borderColor: labColors.rail,
+    borderColor: labColors.border,
   },
   metricLabel: {
     color: labColors.muted,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   metricValue: {
     marginTop: 8,
     color: labColors.text,
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '900',
   },
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
     borderRadius: labRadius.sm,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 6,
   },
   badgeText: {
-    color: labColors.text,
+    color: labColors.black,
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   button: {
-    minHeight: 52,
+    minHeight: 50,
     borderRadius: labRadius.sm,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: labSpacing.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(16, 21, 16, 0.08)',
   },
   buttonText: {
     color: labColors.black,
     fontSize: 15,
     fontWeight: '900',
+  },
+  blueButtonText: {
+    color: labColors.surface,
   },
   ghostButtonText: {
     color: labColors.text,
@@ -273,7 +283,7 @@ const styles = StyleSheet.create({
   dataLabel: {
     color: labColors.muted,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   dataValue: {
     color: labColors.text,
@@ -293,7 +303,12 @@ const styles = StyleSheet.create({
     borderRadius: labRadius.md,
     borderWidth: 1,
     borderColor: labColors.border,
-    backgroundColor: 'rgba(17, 22, 28, 0.96)',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    shadowColor: '#1D2520',
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 20,
+    elevation: 4,
   },
   navItem: {
     flex: 1,

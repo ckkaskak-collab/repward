@@ -75,7 +75,7 @@ export default function WorkoutScreen() {
         <SectionTitle>今日目标</SectionTitle>
         <DataRow label="训练部位" value={day.muscleGroups.join(' / ')} />
         <DataRow label="动作数量" value={`${exercises.length} 个`} />
-        <DataRow label="输入重点" value="重量 / 次数 / 主观强度" />
+        <DataRow label="记录格式" value="重量 / 次数 / RPE" />
       </Panel>
 
       {exercises.map((exercise) => {
@@ -89,23 +89,25 @@ export default function WorkoutScreen() {
                   {exercise.targetSets} 组 · {exercise.repMin}-{exercise.repMax} 次 · 目标强度 {exercise.targetRpe}
                 </Text>
               </View>
-              <Badge tone="blue">{exercise.startingWeight}kg</Badge>
+              <Badge tone="blue">建议 {exercise.startingWeight}kg</Badge>
             </View>
             <Text style={styles.lastLine}>上次暂无记录，使用你创建计划时填写的初始重量。</Text>
-            <View style={styles.setHeader}>
-              <Text style={[styles.setHeaderText, styles.setIndexColumn]}>组</Text>
-              <Text style={styles.setHeaderText}>重量</Text>
-              <Text style={styles.setHeaderText}>次数</Text>
-              <Text style={styles.setHeaderText}>强度</Text>
-            </View>
-            {log?.sets.map((set) => (
-              <View key={set.setIndex} style={styles.setRow}>
-                <Text style={[styles.setIndex, styles.setIndexColumn]}>{set.setIndex}</Text>
-                <SetInput value={set.weight} onChange={(value) => updateSet(exercise.id, set.setIndex, { weight: value })} />
-                <SetInput value={set.reps} onChange={(value) => updateSet(exercise.id, set.setIndex, { reps: value })} />
-                <SetInput value={set.rpe} onChange={(value) => updateSet(exercise.id, set.setIndex, { rpe: value })} />
+            <View style={styles.tableShell}>
+              <View style={styles.setHeader}>
+                <Text style={[styles.setHeaderText, styles.setIndexColumn]}>组</Text>
+                <Text style={styles.setHeaderText}>重量</Text>
+                <Text style={styles.setHeaderText}>次数</Text>
+                <Text style={styles.setHeaderText}>RPE</Text>
               </View>
-            ))}
+              {log?.sets.map((set) => (
+                <View key={set.setIndex} style={styles.setRow}>
+                  <Text style={[styles.setIndex, styles.setIndexColumn]}>{set.setIndex}</Text>
+                  <SetInput value={set.weight} onChange={(value) => updateSet(exercise.id, set.setIndex, { weight: value })} />
+                  <SetInput value={set.reps} onChange={(value) => updateSet(exercise.id, set.setIndex, { reps: value })} />
+                  <SetInput value={set.rpe} onChange={(value) => updateSet(exercise.id, set.setIndex, { rpe: value })} />
+                </View>
+              ))}
+            </View>
           </Panel>
         );
       })}
@@ -137,7 +139,6 @@ function SetInput({ value, onChange }: { value: number; onChange: (value: number
 const styles = StyleSheet.create({
   exercisePanel: {
     gap: labSpacing.md,
-    overflow: 'hidden',
   },
   exerciseHeader: {
     flexDirection: 'row',
@@ -162,10 +163,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   lastLine: {
-    color: labColors.blue,
+    color: labColors.muted,
     fontSize: 13,
     lineHeight: 19,
     fontWeight: '700',
+  },
+  tableShell: {
+    gap: 6,
+    padding: 8,
+    borderRadius: labRadius.md,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
   },
   setHeader: {
     flexDirection: 'row',
@@ -188,7 +197,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   setIndex: {
-    color: labColors.green,
+    color: labColors.greenDeep,
     fontSize: 16,
     fontWeight: '900',
     textAlign: 'center',
@@ -205,7 +214,7 @@ const styles = StyleSheet.create({
     borderRadius: labRadius.sm,
     borderWidth: 1,
     borderColor: labColors.border,
-    backgroundColor: labColors.surfaceElevated,
+    backgroundColor: labColors.surface,
     color: labColors.text,
     textAlign: 'center',
     fontSize: 17,

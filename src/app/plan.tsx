@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     borderBottomColor: labColors.rail,
   },
   menuItemActive: {
-    backgroundColor: 'rgba(184, 255, 61, 0.12)',
+    backgroundColor: 'rgba(167, 209, 41, 0.14)',
   },
   menuItemText: {
     color: labColors.soft,

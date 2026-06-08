@@ -57,7 +57,7 @@ export default function WorkoutSummaryScreen() {
         {summary.suggestions.map((suggestion) => {
           const exercise = todayExercises.find((item) => item.id === suggestion.exerciseTemplateId);
           return (
-            <View key={suggestion.exerciseTemplateId} style={styles.suggestionCard}>
+            <View key={suggestion.exerciseTemplateId} style={[styles.suggestionCard, getCardStyle(suggestion.suggestionType)]}>
               <View style={styles.suggestionHeader}>
                 <Text style={styles.exerciseName}>{exercise?.name}</Text>
                 <Badge tone={getTone(suggestion.suggestionType)}>{getSuggestionLabel(suggestion.suggestionType)}</Badge>
@@ -99,6 +99,14 @@ function getTone(type: SuggestionType) {
   return 'amber';
 }
 
+function getCardStyle(type: SuggestionType) {
+  if (type === 'add_weight') return styles.cardGreen;
+  if (type === 'add_reps') return styles.cardBlue;
+  if (type === 'reduce_load' || type === 'review_pain') return styles.cardRed;
+  if (type === 'deload') return styles.cardAmber;
+  return styles.cardNeutral;
+}
+
 const styles = StyleSheet.create({
   metrics: {
     flexDirection: 'row',
@@ -107,9 +115,29 @@ const styles = StyleSheet.create({
   },
   suggestionCard: {
     gap: labSpacing.sm,
-    paddingBottom: labSpacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: labColors.rail,
+    padding: labSpacing.md,
+    borderRadius: 8,
+    borderWidth: 1,
+    backgroundColor: labColors.surfaceElevated,
+  },
+  cardNeutral: {
+    borderColor: labColors.border,
+  },
+  cardGreen: {
+    borderColor: 'rgba(167, 209, 41, 0.5)',
+    backgroundColor: 'rgba(167, 209, 41, 0.08)',
+  },
+  cardBlue: {
+    borderColor: 'rgba(35, 124, 145, 0.24)',
+    backgroundColor: 'rgba(35, 124, 145, 0.06)',
+  },
+  cardAmber: {
+    borderColor: 'rgba(185, 109, 28, 0.28)',
+    backgroundColor: 'rgba(185, 109, 28, 0.06)',
+  },
+  cardRed: {
+    borderColor: 'rgba(201, 77, 67, 0.28)',
+    backgroundColor: 'rgba(201, 77, 67, 0.06)',
   },
   suggestionHeader: {
     flexDirection: 'row',

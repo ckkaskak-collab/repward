@@ -13,7 +13,7 @@ export default function HomeScreen() {
       <LabScreen>
         <TopBar title="周期控制台" />
         <Panel accent style={styles.emptyHero}>
-          <View style={styles.scanLine} />
+          <Text style={styles.emptyKicker}>BUILD YOUR SPLIT</Text>
           <Text style={styles.emptyTitle}>你的增肌周期还没建立</Text>
           <Text style={styles.emptyCopy}>先创建一个属于你的训练分化。你决定练什么，系统负责滚动安排、记录表现、判断下次怎么进阶。</Text>
           <View style={styles.emptyActions}>
@@ -31,20 +31,26 @@ export default function HomeScreen() {
   const todayTemplate = getTrainingDayForRollingIndex(plan, trainingDays);
   const nextTemplate = getNextTrainingPreview(plan, trainingDays);
   const todayExercises = exercises.filter((exercise) => exercise.trainingDayTemplateId === todayTemplate.id);
+  const totalTargetSets = todayExercises.reduce((sum, exercise) => sum + exercise.targetSets, 0);
   const isCompleted = activeProgram.completedDayIndex === plan.currentDayIndex;
   const statusLabel = isCompleted ? '已完成' : sessionType === 'training' ? '训练日' : sessionType === 'deload' ? '减载日' : '休息日';
   const statusTone = isCompleted ? 'green' : sessionType === 'training' ? 'green' : sessionType === 'deload' ? 'amber' : 'blue';
+  const todayTitle = sessionType === 'rest' ? '恢复日' : todayTemplate.name;
+  const todayCopy =
+    sessionType === 'rest'
+      ? `按当前节奏休息，下一练是 ${todayTemplate.name}`
+      : `${todayExercises.length} 个动作 · ${totalTargetSets} 个目标组`;
   return (
     <LabScreen>
       <TopBar label="训练控制台" title="今日训练计划" action={<Badge tone={statusTone}>{statusLabel}</Badge>} />
 
       <Panel accent style={styles.hero}>
-        <View style={styles.scanLine} />
-        <Text style={styles.heroLabel}>当天训练计划</Text>
-        <Text style={styles.heroTitle}>{todayTemplate.name}</Text>
-        <Text style={styles.heroCopy}>
-          {todayExercises.length} 个动作 · 当前第 {plan.currentWeek} 个循环
-        </Text>
+        <View style={styles.heroHeader}>
+          <Text style={styles.heroLabel}>当天训练计划</Text>
+          <Text style={styles.heroIndex}>DAY {plan.currentDayIndex}</Text>
+        </View>
+        <Text style={styles.heroTitle}>{todayTitle}</Text>
+        <Text style={styles.heroCopy}>{todayCopy}</Text>
         <View style={styles.metricGrid}>
           <Metric label="循环" value={`${plan.currentWeek}/${plan.cycleLengthWeeks}`} tone="blue" />
           <Metric label="节奏" value={getPlanRhythmLabel(plan)} />
@@ -72,7 +78,10 @@ export default function HomeScreen() {
 
       <Panel>
         <SectionTitle>下一练</SectionTitle>
-        <Text style={styles.nextTitle}>{nextTemplate.name}</Text>
+        <View style={styles.nextPreview}>
+          <Text style={styles.nextTitle}>{nextTemplate.name}</Text>
+          <Text style={styles.nextCopy}>系统会按你的分化顺序继续滚动，不按自然周硬排。</Text>
+        </View>
       </Panel>
     </LabScreen>
   );
@@ -82,7 +91,11 @@ const styles = StyleSheet.create({
   emptyHero: {
     minHeight: 318,
     justifyContent: 'center',
-    overflow: 'hidden',
+  },
+  emptyKicker: {
+    color: labColors.greenDeep,
+    fontSize: 12,
+    fontWeight: '900',
   },
   emptyTitle: {
     color: labColors.text,
@@ -100,26 +113,28 @@ const styles = StyleSheet.create({
     gap: labSpacing.sm,
   },
   hero: {
-    overflow: 'hidden',
+    gap: labSpacing.lg,
   },
-  scanLine: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    height: 2,
-    backgroundColor: labColors.green,
-    opacity: 0.75,
+  heroHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: labSpacing.md,
   },
   heroLabel: {
-    color: labColors.green,
+    color: labColors.greenDeep,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  heroIndex: {
+    color: labColors.muted,
     fontSize: 12,
     fontWeight: '900',
   },
   heroTitle: {
     color: labColors.text,
-    fontSize: 30,
-    lineHeight: 36,
+    fontSize: 32,
+    lineHeight: 38,
     fontWeight: '900',
   },
   heroCopy: {
@@ -139,17 +154,29 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     fontWeight: '900',
   },
+  nextPreview: {
+    gap: 6,
+    paddingLeft: labSpacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: labColors.green,
+  },
+  nextCopy: {
+    color: labColors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
   completedButton: {
     minHeight: 52,
     borderRadius: labRadius.sm,
     borderWidth: 1,
-    borderColor: 'rgba(184, 255, 61, 0.4)',
-    backgroundColor: 'rgba(184, 255, 61, 0.1)',
+    borderColor: 'rgba(167, 209, 41, 0.55)',
+    backgroundColor: 'rgba(167, 209, 41, 0.16)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   completedButtonText: {
-    color: labColors.green,
+    color: labColors.greenDeep,
     fontSize: 15,
     fontWeight: '900',
   },
