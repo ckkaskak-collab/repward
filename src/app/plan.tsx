@@ -41,51 +41,25 @@ export default function PlanScreen() {
       </Panel>
 
       <Panel>
-        <SectionTitle>训练节奏</SectionTitle>
-        <View style={styles.chipRow}>
-          <Chip
-            active={plan.rhythmType === 'train_2_rest_1'}
-            label="练 2 休 1"
-            onPress={() => updatePlan({ rhythmType: 'train_2_rest_1', rhythmTrainDays: 2, rhythmRestDays: 1 })}
+        <SectionTitle>节奏与循环</SectionTitle>
+        <View style={styles.compactRow}>
+          <NumberField
+            label="练"
+            value={rhythm.trainDays}
+            onChange={(rhythmTrainDays) => updatePlan({ rhythmType: 'custom', rhythmTrainDays, rhythmRestDays: rhythm.restDays })}
           />
-          <Chip
-            active={plan.rhythmType === 'train_3_rest_1'}
-            label="练 3 休 1"
-            onPress={() => updatePlan({ rhythmType: 'train_3_rest_1', rhythmTrainDays: 3, rhythmRestDays: 1 })}
-          />
-          <Chip
-            active={plan.rhythmType === 'custom'}
-            label="自定义"
-            onPress={() => updatePlan({ rhythmType: 'custom', rhythmTrainDays: rhythm.trainDays, rhythmRestDays: rhythm.restDays })}
+          <NumberField
+            label="休"
+            value={rhythm.restDays}
+            onChange={(rhythmRestDays) => updatePlan({ rhythmType: 'custom', rhythmTrainDays: rhythm.trainDays, rhythmRestDays })}
           />
         </View>
-        {plan.rhythmType === 'custom' ? (
-          <View style={styles.customRhythmRow}>
-            <NumberField
-              label="练"
-              value={rhythm.trainDays}
-              onChange={(rhythmTrainDays) => updatePlan({ rhythmType: 'custom', rhythmTrainDays })}
-            />
-            <NumberField
-              label="休"
-              value={rhythm.restDays}
-              onChange={(rhythmRestDays) => updatePlan({ rhythmType: 'custom', rhythmRestDays })}
-            />
-          </View>
-        ) : null}
-      </Panel>
-
-      <Panel>
-        <SectionTitle>循环安排</SectionTitle>
-        <View style={styles.chipRow}>
-          {[4, 5, 6].map((count) => (
-            <Chip
-              key={count}
-              active={plan.cycleLengthWeeks === count && plan.deloadIntervalWeeks === count}
-              label={`${count} 循环 + 减载 1 循环`}
-              onPress={() => updatePlan({ cycleLengthWeeks: count, deloadIntervalWeeks: count })}
-            />
-          ))}
+        <View style={styles.selectRow}>
+          <Text style={styles.selectLabel}>循环安排</Text>
+          <CycleSelect
+            value={plan.cycleLengthWeeks}
+            onChange={(count) => updatePlan({ cycleLengthWeeks: count, deloadIntervalWeeks: count })}
+          />
         </View>
       </Panel>
 
@@ -129,32 +103,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontWeight: '700',
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: labSpacing.sm,
-  },
-  chip: {
-    minHeight: 42,
-    borderRadius: labRadius.sm,
-    borderWidth: 1,
-    borderColor: labColors.border,
-    justifyContent: 'center',
-    paddingHorizontal: labSpacing.md,
-  },
-  chipActive: {
-    borderColor: labColors.green,
-    backgroundColor: 'rgba(184, 255, 61, 0.12)',
-  },
-  chipText: {
-    color: labColors.soft,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  chipTextActive: {
-    color: labColors.green,
-  },
-  customRhythmRow: {
+  compactRow: {
     flexDirection: 'row',
     gap: labSpacing.sm,
   },
@@ -177,20 +126,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: labSpacing.sm,
     fontWeight: '900',
   },
+  selectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: labSpacing.md,
+  },
+  selectLabel: {
+    color: labColors.muted,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  selectButton: {
+    minHeight: 44,
+    minWidth: 168,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
+    justifyContent: 'center',
+    paddingHorizontal: labSpacing.md,
+  },
+  selectButtonText: {
+    color: labColors.text,
+    fontSize: 13,
+    fontWeight: '900',
+    textAlign: 'center',
+  },
 });
 
 function getSplitLabel(value: number) {
   if (value === 3) return '三分化';
   if (value === 4) return '四分化';
   return '五分化';
-}
-
-function Chip({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
-  );
 }
 
 function NumberField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
@@ -205,5 +173,20 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
         style={styles.input}
       />
     </View>
+  );
+}
+
+function CycleSelect({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const options = [4, 5, 6];
+  const currentIndex = Math.max(0, options.indexOf(value));
+  const currentValue = options[currentIndex] ?? 6;
+
+  return (
+    <Pressable
+      onPress={() => onChange(options[(currentIndex + 1) % options.length])}
+      style={styles.selectButton}
+    >
+      <Text style={styles.selectButtonText}>{currentValue} 循环 + 减载 1 循环</Text>
+    </Pressable>
   );
 }
