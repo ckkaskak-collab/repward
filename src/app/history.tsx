@@ -6,7 +6,7 @@ import { useAppState } from '@/state/appState';
 import { labColors, labSpacing } from '@/theme/lab';
 
 export default function HistoryScreen() {
-  const { activeProgram, workoutHistory } = useAppState();
+  const { activeProgram, workoutHistory, deleteWorkoutHistory } = useAppState();
 
   if (!activeProgram) {
     return (
@@ -38,7 +38,18 @@ export default function HistoryScreen() {
           >
             <View style={styles.historyHeader}>
               <Text style={styles.date}>{item.date}</Text>
-              <Badge tone="green">已完成</Badge>
+              <View style={styles.itemActions}>
+                <Badge tone="green">已完成</Badge>
+                <Pressable
+                  onPress={(event) => {
+                    event.stopPropagation();
+                    deleteWorkoutHistory(item.id);
+                  }}
+                  style={styles.deleteButton}
+                >
+                  <Text style={styles.deleteText}>删除</Text>
+                </Pressable>
+              </View>
             </View>
             <DataRow label={item.dayName} value={`${item.completedExercises} 个动作`} />
             <DataRow label="总容量" value={`${item.totalVolume} kg`} />
@@ -62,6 +73,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: labSpacing.md,
+  },
+  itemActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  deleteButton: {
+    minHeight: 32,
+    justifyContent: 'center',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 95, 109, 0.45)',
+    backgroundColor: 'rgba(255, 95, 109, 0.08)',
+    paddingHorizontal: 10,
+  },
+  deleteText: {
+    color: labColors.red,
+    fontSize: 12,
+    fontWeight: '900',
   },
   date: {
     color: labColors.green,

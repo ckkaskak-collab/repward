@@ -61,6 +61,7 @@ type AppStateValue = {
   createProgram: (input: CreatePlanInput) => void;
   saveDraftAsProgram: () => void;
   addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'id' | 'date'>) => void;
+  deleteWorkoutHistory: (historyId: string) => void;
   advancePlan: () => void;
   clearProgram: () => void;
 };
@@ -360,6 +361,9 @@ export function AppStateProvider({ children }: PropsWithChildren) {
           },
           ...current,
         ]);
+      },
+      deleteWorkoutHistory(historyId) {
+        setWorkoutHistory((current) => current.filter((record) => record.id !== historyId));
       },
       advancePlan() {
         setActiveProgram((current) =>
