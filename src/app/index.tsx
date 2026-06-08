@@ -33,8 +33,6 @@ export default function HomeScreen() {
   const todayExercises = exercises.filter((exercise) => exercise.trainingDayTemplateId === todayTemplate.id);
   const statusLabel = sessionType === 'training' ? '训练日' : sessionType === 'deload' ? '减载日' : '休息日';
   const statusTone = sessionType === 'training' ? 'green' : sessionType === 'deload' ? 'amber' : 'blue';
-  const estimatedMinutes = todayExercises.reduce((sum, exercise) => sum + exercise.targetSets * Math.ceil(exercise.restSeconds / 60) + 6, 12);
-
   return (
     <LabScreen>
       <TopBar label="训练控制台" title="今天练什么" action={<Badge tone={statusTone}>{statusLabel}</Badge>} />
@@ -44,7 +42,7 @@ export default function HomeScreen() {
         <Text style={styles.heroLabel}>今日训练</Text>
         <Text style={styles.heroTitle}>{todayTemplate.name}</Text>
         <Text style={styles.heroCopy}>
-          {todayExercises.length} 个动作 · 预计 {estimatedMinutes} 分钟 · 当前第 {plan.currentWeek} 个循环
+          {todayExercises.length} 个动作 · 当前第 {plan.currentWeek} 个循环
         </Text>
         <View style={styles.metricGrid}>
           <Metric label="循环" value={`${plan.currentWeek}/${plan.cycleLengthWeeks}`} tone="blue" />
