@@ -61,6 +61,7 @@ type AppStateValue = {
   updatePlan: (patch: Partial<TrainingPlan>) => void;
   addExerciseToDay: (dayId: string, exercise?: Partial<ExerciseTemplate>) => void;
   deleteExercise: (exerciseId: string) => void;
+  loadProgram: (program: ActiveProgram) => void;
   createProgram: (input: CreatePlanInput) => void;
   saveDraftAsProgram: () => void;
   addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'id' | 'date'>) => void;
@@ -346,6 +347,9 @@ export function AppStateProvider({ children }: PropsWithChildren) {
               })()
             : current,
         );
+      },
+      loadProgram(program) {
+        setActiveProgram(program);
       },
       createProgram(input) {
         createProgramFromInput(input);

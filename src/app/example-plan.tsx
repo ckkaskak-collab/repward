@@ -1,17 +1,35 @@
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { ActionButton, DataRow, LabScreen, Metric, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { mockExercises, mockPlan, mockTrainingDays } from '@/data/mockTraining';
 import { getRhythmLabel } from '@/domain/schedule';
+import { useAppState } from '@/state/appState';
 import { labSpacing } from '@/theme/lab';
 
 export default function ExamplePlanScreen() {
+  const { loadProgram } = useAppState();
+
+  function useExamplePlan() {
+    loadProgram({
+      plan: {
+        ...mockPlan,
+        currentWeek: 1,
+        currentDayIndex: 1,
+        status: 'active',
+      },
+      trainingDays: mockTrainingDays.map((day) => ({ ...day })),
+      exercises: mockExercises.map((exercise) => ({ ...exercise })),
+    });
+    router.replace('/');
+  }
+
   return (
     <LabScreen>
-      <TopBar label="仅供查看" title="示例计划" action={<ActionButton label="返回" href="/" tone="ghost" />} />
+      <TopBar label="可直接采用" title="示例计划" action={<ActionButton label="返回" href="/" tone="ghost" />} />
 
       <Panel accent>
-        <SectionTitle>仅用于查看，不会设为你的计划</SectionTitle>
+        <SectionTitle>胸三头肩腹 / 背二头腿腹</SectionTitle>
         <View style={styles.metrics}>
           <Metric label="分化" value={getSplitLabel(mockPlan.splitCount)} tone="blue" />
           <Metric label="节奏" value={getRhythmLabel(mockPlan.rhythmType)} tone="green" />
@@ -38,7 +56,8 @@ export default function ExamplePlanScreen() {
         })}
       </Panel>
 
-      <ActionButton label="创建自己的训练计划" href="/onboarding/plan-basics" />
+      <ActionButton label="使用这套四分化计划" onPress={useExamplePlan} />
+      <ActionButton label="创建自己的训练计划" href="/onboarding/plan-basics" tone="ghost" />
     </LabScreen>
   );
 }
@@ -53,7 +72,7 @@ const styles = StyleSheet.create({
     gap: labSpacing.sm,
     paddingBottom: labSpacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: 'rgba(29, 37, 32, 0.08)',
   },
 });
 
