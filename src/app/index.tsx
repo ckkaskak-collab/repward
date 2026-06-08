@@ -36,11 +36,11 @@ export default function HomeScreen() {
   const statusTone = isCompleted ? 'green' : sessionType === 'training' ? 'green' : sessionType === 'deload' ? 'amber' : 'blue';
   return (
     <LabScreen>
-      <TopBar label="训练控制台" title="今天练什么" action={<Badge tone={statusTone}>{statusLabel}</Badge>} />
+      <TopBar label="训练控制台" title="今日训练计划" action={<Badge tone={statusTone}>{statusLabel}</Badge>} />
 
       <Panel accent style={styles.hero}>
         <View style={styles.scanLine} />
-        <Text style={styles.heroLabel}>今日训练</Text>
+        <Text style={styles.heroLabel}>当天训练计划</Text>
         <Text style={styles.heroTitle}>{todayTemplate.name}</Text>
         <Text style={styles.heroCopy}>
           {todayExercises.length} 个动作 · 当前第 {plan.currentWeek} 个循环
@@ -60,7 +60,7 @@ export default function HomeScreen() {
       </Panel>
 
       <Panel>
-        <SectionTitle>训练处方</SectionTitle>
+        <SectionTitle>今日动作</SectionTitle>
         {todayExercises.length > 0 ? todayExercises.map((exercise) => (
           <DataRow
             key={exercise.id}
