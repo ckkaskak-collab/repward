@@ -1,5 +1,5 @@
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useState } from 'react';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { useAppState } from '@/state/appState';
@@ -7,7 +7,6 @@ import { labColors, labSpacing } from '@/theme/lab';
 
 export default function HistoryScreen() {
   const { activeProgram, workoutHistory } = useAppState();
-  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   if (!activeProgram) {
     return (
@@ -34,7 +33,7 @@ export default function HistoryScreen() {
         {workoutHistory.map((item) => (
           <Pressable
             key={item.id}
-            onPress={() => setExpandedId((current) => (current === item.id ? null : item.id))}
+            onPress={() => router.push(`/history/${item.id}`)}
             style={styles.historyItem}
           >
             <View style={styles.historyHeader}>
@@ -43,26 +42,7 @@ export default function HistoryScreen() {
             </View>
             <DataRow label={item.dayName} value={`${item.completedExercises} 个动作`} />
             <DataRow label="总容量" value={`${item.totalVolume} kg`} />
-            {expandedId === item.id ? (
-              <View style={styles.detailBox}>
-                {item.exercises?.length ? (
-                  item.exercises.map((exercise, exerciseIndex) => (
-                    <View key={`${exercise.exerciseName}-${exerciseIndex}`} style={styles.exerciseDetail}>
-                      <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
-                      {exercise.sets.map((set) => (
-                        <DataRow
-                          key={set.setIndex}
-                          label={`第 ${set.setIndex} 组`}
-                          value={`${set.weight}kg · ${set.reps} 次 · RPE ${set.rpe}`}
-                        />
-                      ))}
-                    </View>
-                  ))
-                ) : (
-                  <Text style={styles.note}>这条旧记录没有保存组明细。</Text>
-                )}
-              </View>
-            ) : null}
+            <Text style={styles.linkHint}>查看训练内容</Text>
           </Pressable>
         ))}
       </Panel>
@@ -94,18 +74,10 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontWeight: '700',
   },
-  detailBox: {
-    gap: labSpacing.md,
-    paddingTop: labSpacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: labColors.rail,
-  },
-  exerciseDetail: {
-    gap: 6,
-  },
-  exerciseName: {
-    color: labColors.text,
+  linkHint: {
+    color: labColors.blue,
     fontSize: 14,
     fontWeight: '900',
+    textAlign: 'right',
   },
 });
