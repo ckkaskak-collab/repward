@@ -1,12 +1,14 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
 
 import { ActionButton, DataRow, LabScreen, Metric, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
-import { getPlanRhythmLabel, getRhythmParts } from '@/domain/schedule';
+import { getRhythmParts } from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
 
 export default function PlanScreen() {
   const { activeProgram, updatePlan } = useAppState();
+  const [cycleMenuOpen, setCycleMenuOpen] = useState(false);
 
   if (!activeProgram) {
     return (
@@ -36,8 +38,6 @@ export default function PlanScreen() {
           <Metric label="当前循环" value={`第 ${plan.currentWeek} 个`} tone="green" />
           <Metric label="分化" value={getSplitLabel(plan.splitCount)} />
         </View>
-        <DataRow label="训练节奏" value={getPlanRhythmLabel(plan)} />
-        <DataRow label="循环安排" value={plan.deloadIntervalWeeks > 0 ? `推进 ${plan.cycleLengthWeeks} 个循环，减载 1 个循环` : '持续滚动，暂不设置减载'} />
       </Panel>
 
       <Panel>
@@ -58,7 +58,12 @@ export default function PlanScreen() {
           <Text style={styles.selectLabel}>循环安排</Text>
           <CycleSelect
             value={plan.cycleLengthWeeks}
-            onChange={(count) => updatePlan({ cycleLengthWeeks: count, deloadIntervalWeeks: count })}
+            open={cycleMenuOpen}
+            onToggle={() => setCycleMenuOpen((current) => !current)}
+            onChange={(count) => {
+              updatePlan({ cycleLengthWeeks: count, deloadIntervalWeeks: count });
+              setCycleMenuOpen(false);
+            }}
           />
         </View>
       </Panel>
@@ -127,9 +132,11 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   selectRow: {
+    gap: labSpacing.sm,
+  },
+  selectHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: labSpacing.md,
   },
   selectLabel: {
@@ -139,19 +146,51 @@ const styles = StyleSheet.create({
   },
   selectButton: {
     minHeight: 44,
-    minWidth: 168,
+    flex: 1,
     borderRadius: labRadius.sm,
     borderWidth: 1,
     borderColor: labColors.border,
     backgroundColor: labColors.surfaceElevated,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: labSpacing.md,
+    gap: labSpacing.sm,
+  },
+  caret: {
+    color: labColors.green,
+    fontSize: 13,
+    fontWeight: '900',
   },
   selectButtonText: {
     color: labColors.text,
     fontSize: 13,
     fontWeight: '900',
-    textAlign: 'center',
+    flex: 1,
+  },
+  menu: {
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    overflow: 'hidden',
+  },
+  menuItem: {
+    minHeight: 42,
+    justifyContent: 'center',
+    paddingHorizontal: labSpacing.md,
+    backgroundColor: labColors.surfaceElevated,
+    borderBottomWidth: 1,
+    borderBottomColor: labColors.rail,
+  },
+  menuItemActive: {
+    backgroundColor: 'rgba(184, 255, 61, 0.12)',
+  },
+  menuItemText: {
+    color: labColors.soft,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  menuItemTextActive: {
+    color: labColors.green,
   },
 });
 
@@ -176,17 +215,37 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
   );
 }
 
-function CycleSelect({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+function CycleSelect({
+  value,
+  open,
+  onToggle,
+  onChange,
+}: {
+  value: number;
+  open: boolean;
+  onToggle: () => void;
+  onChange: (value: number) => void;
+}) {
   const options = [4, 5, 6];
-  const currentIndex = Math.max(0, options.indexOf(value));
-  const currentValue = options[currentIndex] ?? 6;
+  const currentValue = options.includes(value) ? value : 6;
 
   return (
-    <Pressable
-      onPress={() => onChange(options[(currentIndex + 1) % options.length])}
-      style={styles.selectButton}
-    >
-      <Text style={styles.selectButtonText}>{currentValue} 循环 + 减载 1 循环</Text>
-    </Pressable>
+    <View style={{ flex: 1 }}>
+      <Pressable onPress={onToggle} style={styles.selectButton}>
+        <Text style={styles.caret}>{open ? '▲' : '▼'}</Text>
+        <Text style={styles.selectButtonText}>{currentValue} 循环 + 减载 1 循环</Text>
+      </Pressable>
+      {open ? (
+        <View style={styles.menu}>
+          {options.map((option) => (
+            <Pressable key={option} onPress={() => onChange(option)} style={[styles.menuItem, option === currentValue && styles.menuItemActive]}>
+              <Text style={[styles.menuItemText, option === currentValue && styles.menuItemTextActive]}>
+                {option} 循环 + 减载 1 循环
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
