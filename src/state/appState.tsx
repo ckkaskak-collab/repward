@@ -1,0 +1,322 @@
+import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
+
+import { getTrainingDayForRollingIndex } from '@/domain/schedule';
+import { ExerciseTemplate, RhythmType, TrainingDayTemplate, TrainingPlan } from '@/types/training';
+
+export type ActiveProgram = {
+  plan: TrainingPlan;
+  trainingDays: TrainingDayTemplate[];
+  exercises: ExerciseTemplate[];
+};
+
+export type CreatePlanInput = {
+  name: string;
+  splitCount: number;
+  cycleLengthWeeks: number;
+  rhythmType: RhythmType;
+  deloadIntervalWeeks: number;
+  dayNames: string[];
+  exercisesByDay: Record<string, DraftExercise[]>;
+};
+
+export type DraftExercise = {
+  name: string;
+  targetSets: number;
+  repMin: number;
+  repMax: number;
+  startingWeight: number;
+  targetRpe: number;
+  restSeconds: number;
+};
+
+export type OnboardingDraft = CreatePlanInput;
+
+type AppStateValue = {
+  activeProgram: ActiveProgram | null;
+  draft: OnboardingDraft;
+  updateDraft: (patch: Partial<OnboardingDraft>) => void;
+  updateDayName: (index: number, name: string) => void;
+  updateDraftExercise: (dayIndex: number, exerciseIndex: number, patch: Partial<DraftExercise>) => void;
+  addDraftExercise: (dayIndex: number) => void;
+  updateTrainingDay: (dayId: string, patch: Partial<TrainingDayTemplate>) => void;
+  updateExercise: (exerciseId: string, patch: Partial<ExerciseTemplate>) => void;
+  addExerciseToDay: (dayId: string, exercise?: Partial<ExerciseTemplate>) => void;
+  createProgram: (input: CreatePlanInput) => void;
+  saveDraftAsProgram: () => void;
+  advancePlan: () => void;
+  clearProgram: () => void;
+};
+
+const AppStateContext = createContext<AppStateValue | null>(null);
+const ACTIVE_PROGRAM_STORAGE_KEY = 'fitness-app.active-program.v0';
+const DRAFT_STORAGE_KEY = 'fitness-app.onboarding-draft.v0';
+
+const defaultExercise: DraftExercise = {
+  name: '',
+  targetSets: 3,
+  repMin: 8,
+  repMax: 12,
+  startingWeight: 20,
+  targetRpe: 8,
+  restSeconds: 120,
+};
+
+function createInitialDraft(): OnboardingDraft {
+  return {
+    name: '我的增肌周期',
+    splitCount: 4,
+    cycleLengthWeeks: 6,
+    rhythmType: 'train_2_rest_1',
+    deloadIntervalWeeks: 6,
+    dayNames: ['训练日 A', '训练日 B', '训练日 C', '训练日 D'],
+    exercisesByDay: {
+      'day-0': [{ ...defaultExercise }],
+      'day-1': [{ ...defaultExercise }],
+      'day-2': [{ ...defaultExercise }],
+      'day-3': [{ ...defaultExercise }],
+    },
+  };
+}
+
+function readStoredJson<T>(key: string): T | null {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') {
+      return null;
+    }
+    const raw = globalThis.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredJson(key: string, value: unknown) {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') {
+      return;
+    }
+    globalThis.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Local persistence is best-effort in the mock prototype.
+  }
+}
+
+function removeStoredJson(key: string) {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') {
+      return;
+    }
+    globalThis.localStorage.removeItem(key);
+  } catch {
+    // Local persistence is best-effort in the mock prototype.
+  }
+}
+
+export function AppStateProvider({ children }: PropsWithChildren) {
+  const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(() =>
+    readStoredJson<ActiveProgram>(ACTIVE_PROGRAM_STORAGE_KEY),
+  );
+  const [draft, setDraft] = useState<OnboardingDraft>(() => readStoredJson<OnboardingDraft>(DRAFT_STORAGE_KEY) ?? createInitialDraft());
+
+  useEffect(() => {
+    if (activeProgram) {
+      writeStoredJson(ACTIVE_PROGRAM_STORAGE_KEY, activeProgram);
+    } else {
+      removeStoredJson(ACTIVE_PROGRAM_STORAGE_KEY);
+    }
+  }, [activeProgram]);
+
+  useEffect(() => {
+    writeStoredJson(DRAFT_STORAGE_KEY, draft);
+  }, [draft]);
+
+  function createProgramFromInput(input: CreatePlanInput) {
+    const planId = `plan-${Date.now()}`;
+    const plan: TrainingPlan = {
+      id: planId,
+      name: input.name.trim() || '我的增肌周期',
+      goal: 'hypertrophy',
+      cycleLengthWeeks: input.cycleLengthWeeks,
+      splitCount: input.splitCount,
+      rhythmType: input.rhythmType,
+      deloadIntervalWeeks: input.deloadIntervalWeeks,
+      currentWeek: 1,
+      currentDayIndex: 1,
+      status: 'active',
+    };
+    const trainingDays = input.dayNames.slice(0, input.splitCount).map((name, index) => {
+      const letter = String.fromCharCode(65 + index);
+      return {
+        id: `day-${letter.toLowerCase()}-${Date.now()}`,
+        planId,
+        name: name.trim() || `训练日 ${letter}`,
+        muscleGroups: ['自定义'],
+        orderIndex: index,
+      };
+    });
+    const exercises = trainingDays.flatMap((day, dayIndex) => {
+      const sourceKey = `day-${dayIndex}`;
+      const drafts = input.exercisesByDay[sourceKey] ?? [];
+      return drafts
+        .filter((exercise) => exercise.name.trim().length > 0)
+        .map<ExerciseTemplate>((exercise, exerciseIndex) => ({
+          id: `exercise-${dayIndex}-${exerciseIndex}-${Date.now()}`,
+          trainingDayTemplateId: day.id,
+          name: exercise.name.trim(),
+          muscleGroup: '自定义',
+          movementType: 'push',
+          targetSets: exercise.targetSets,
+          repMin: exercise.repMin,
+          repMax: exercise.repMax,
+          targetRpe: exercise.targetRpe,
+          restSeconds: exercise.restSeconds,
+          startingWeight: exercise.startingWeight,
+          progressionEnabled: true,
+          orderIndex: exerciseIndex,
+        }));
+    });
+
+    setActiveProgram({ plan, trainingDays, exercises });
+  }
+
+  const value = useMemo<AppStateValue>(
+    () => ({
+      activeProgram,
+      draft,
+      updateDraft(patch) {
+        setDraft((current) => {
+          const next = { ...current, ...patch };
+          if (patch.splitCount) {
+            next.dayNames = Array.from(
+              { length: patch.splitCount },
+              (_, index) => current.dayNames[index] ?? `训练日 ${String.fromCharCode(65 + index)}`,
+            );
+            next.exercisesByDay = { ...current.exercisesByDay };
+            Array.from({ length: patch.splitCount }).forEach((_, index) => {
+              next.exercisesByDay[`day-${index}`] = next.exercisesByDay[`day-${index}`] ?? [{ ...defaultExercise }];
+            });
+          }
+          if (patch.cycleLengthWeeks) {
+            next.deloadIntervalWeeks = patch.cycleLengthWeeks;
+          }
+          return next;
+        });
+      },
+      updateDayName(index, name) {
+        setDraft((current) => ({
+          ...current,
+          dayNames: current.dayNames.map((item, itemIndex) => (itemIndex === index ? name : item)),
+        }));
+      },
+      updateDraftExercise(dayIndex, exerciseIndex, patch) {
+        const key = `day-${dayIndex}`;
+        setDraft((current) => ({
+          ...current,
+          exercisesByDay: {
+            ...current.exercisesByDay,
+            [key]: (current.exercisesByDay[key] ?? [{ ...defaultExercise }]).map((exercise, index) =>
+              index === exerciseIndex ? { ...exercise, ...patch } : exercise,
+            ),
+          },
+        }));
+      },
+      addDraftExercise(dayIndex) {
+        const key = `day-${dayIndex}`;
+        setDraft((current) => ({
+          ...current,
+          exercisesByDay: {
+            ...current.exercisesByDay,
+            [key]: [...(current.exercisesByDay[key] ?? []), { ...defaultExercise }],
+          },
+        }));
+      },
+      updateTrainingDay(dayId, patch) {
+        setActiveProgram((current) =>
+          current
+            ? {
+                ...current,
+                trainingDays: current.trainingDays.map((day) => (day.id === dayId ? { ...day, ...patch } : day)),
+              }
+            : current,
+        );
+      },
+      updateExercise(exerciseId, patch) {
+        setActiveProgram((current) =>
+          current
+            ? {
+                ...current,
+                exercises: current.exercises.map((exercise) => (exercise.id === exerciseId ? { ...exercise, ...patch } : exercise)),
+              }
+            : current,
+        );
+      },
+      addExerciseToDay(dayId, exercise = {}) {
+        setActiveProgram((current) =>
+          current
+            ? {
+                ...current,
+                exercises: [
+                  ...current.exercises,
+                  {
+                    id: `exercise-${Date.now()}`,
+                    trainingDayTemplateId: dayId,
+                    name: exercise.name ?? '新动作',
+                    muscleGroup: exercise.muscleGroup ?? '自定义',
+                    movementType: exercise.movementType ?? 'push',
+                    targetSets: exercise.targetSets ?? 3,
+                    repMin: exercise.repMin ?? 8,
+                    repMax: exercise.repMax ?? 12,
+                    targetRpe: exercise.targetRpe ?? 8,
+                    restSeconds: exercise.restSeconds ?? 120,
+                    startingWeight: exercise.startingWeight ?? 20,
+                    progressionEnabled: exercise.progressionEnabled ?? true,
+                    orderIndex:
+                      current.exercises.filter((item) => item.trainingDayTemplateId === dayId).length,
+                  },
+                ],
+              }
+            : current,
+        );
+      },
+      createProgram(input) {
+        createProgramFromInput(input);
+      },
+      saveDraftAsProgram() {
+        createProgramFromInput(draft);
+      },
+      advancePlan() {
+        setActiveProgram((current) =>
+          current
+            ? (() => {
+                const currentDay = getTrainingDayForRollingIndex(current.plan, current.trainingDays);
+                const isLastTrainingDay = currentDay.orderIndex === current.trainingDays.length - 1;
+                return {
+                  ...current,
+                  plan: {
+                    ...current.plan,
+                    currentDayIndex: current.plan.currentDayIndex + 1,
+                    currentWeek: isLastTrainingDay ? current.plan.currentWeek + 1 : current.plan.currentWeek,
+                  },
+                };
+              })()
+            : current,
+        );
+      },
+      clearProgram() {
+        setActiveProgram(null);
+        setDraft(createInitialDraft());
+      },
+    }),
+    [activeProgram, draft],
+  );
+
+  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
+}
+
+export function useAppState() {
+  const value = useContext(AppStateContext);
+  if (!value) {
+    throw new Error('useAppState must be used inside AppStateProvider');
+  }
+  return value;
+}
