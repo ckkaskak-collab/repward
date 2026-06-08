@@ -4,14 +4,14 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
-import { useAppState } from '@/state/appState';
+import { useAppState, WorkoutHistoryRecord } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
-import { ExerciseLog, SetLog } from '@/types/training';
+import { ExerciseLog, ExerciseTemplate, ProgressionContext, SetLog } from '@/types/training';
 import { createInitialExerciseLogs, saveWorkoutSummary } from '@/state/workoutStore';
 
 export default function WorkoutScreen() {
   const { sessionId = 'today' } = useLocalSearchParams<{ sessionId: string }>();
-  const { activeProgram, addWorkoutHistory, markCurrentWorkoutCompleted } = useAppState();
+  const { activeProgram, workoutHistory, addWorkoutHistory, markCurrentWorkoutCompleted } = useAppState();
   const day = activeProgram ? getTrainingDayForRollingIndex(activeProgram.plan, activeProgram.trainingDays) : null;
   const exercises = useMemo(
     () =>
@@ -53,12 +53,14 @@ export default function WorkoutScreen() {
   }
 
   function completeWorkout() {
-    const summary = saveWorkoutSummary(sessionId, logs, exercises, getTodaySessionType(program.plan));
+    const contextsByExerciseId = buildProgressionContexts(exercises, workoutHistory);
+    const summary = saveWorkoutSummary(sessionId, logs, exercises, getTodaySessionType(program.plan), contextsByExerciseId);
     addWorkoutHistory({
       dayName: trainingDay.name,
       completedExercises: logs.length,
       totalVolume: Math.round(summary.totalVolume),
       exercises: logs.map((log) => ({
+        exerciseId: log.exerciseTemplateId,
         exerciseName: exercises.find((exercise) => exercise.id === log.exerciseTemplateId)?.name ?? '未命名动作',
         sets: log.sets,
       })),
@@ -121,6 +123,26 @@ export default function WorkoutScreen() {
         </Panel>
       )}
     </LabScreen>
+  );
+}
+
+function buildProgressionContexts(
+  exercises: ExerciseTemplate[],
+  workoutHistory: WorkoutHistoryRecord[],
+): Record<string, ProgressionContext> {
+  return Object.fromEntries(
+    exercises.map((exercise) => {
+      const previousLogs = workoutHistory
+        .flatMap((record) => record.exercises ?? [])
+        .filter((historyExercise) => historyExercise.exerciseId === exercise.id || historyExercise.exerciseName === exercise.name)
+        .slice(0, 2)
+        .map((historyExercise) => ({
+          exerciseTemplateId: exercise.id,
+          sets: historyExercise.sets,
+        }));
+
+      return [exercise.id, { previousLogs }];
+    }),
   );
 }
 

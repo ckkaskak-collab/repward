@@ -1,6 +1,7 @@
 import {
   ExerciseLog,
   ExerciseTemplate,
+  ProgressionContext,
   ProgressionSuggestion,
   SessionType,
   SetLog,
@@ -23,14 +24,28 @@ export function calculateProgression(
   exercise: ExerciseTemplate,
   log: ExerciseLog,
   sessionType: SessionType = 'training',
+  context: ProgressionContext = {},
 ): ProgressionSuggestion {
   const completedSets = log.sets.filter((set) => set.completed);
+  if (completedSets.length === 0) {
+    return buildSuggestion(exercise, 'maintain', exercise.startingWeight, `${exercise.repMin}-${exercise.repMax}`, '本次没有完成的工作组，先保持原处方。');
+  }
+
   const averageRpe = completedSets.reduce((sum, set) => sum + set.rpe, 0) / Math.max(completedSets.length, 1);
   const lowestReps = Math.min(...completedSets.map((set) => set.reps));
   const highestWeight = Math.max(...completedSets.map((set) => set.weight), exercise.startingWeight);
   const allSetsAtTop = completedSets.length >= exercise.targetSets && completedSets.every((set) => set.reps >= exercise.repMax);
   const rpeReasonable = averageRpe <= exercise.targetRpe + 0.5;
   const rpeTooHigh = averageRpe >= exercise.targetRpe + 1 || completedSets.some((set) => set.rpe >= 9.5);
+  const veryHighRpe = averageRpe >= exercise.targetRpe + 1.5 || completedSets.some((set) => set.rpe >= 10);
+  const currentStats = getLogStats(log);
+  const previousStats = (context.previousLogs ?? []).map(getLogStats).filter((stats) => stats.completedSets > 0);
+  const latestPrevious = previousStats[0];
+  const previousBeforeLatest = previousStats[1];
+  const currentDropped = latestPrevious ? isPerformanceDrop(currentStats, latestPrevious) : false;
+  const previousDropped =
+    latestPrevious && previousBeforeLatest ? isPerformanceDrop(latestPrevious, previousBeforeLatest) : false;
+  const repeatedDrop = Boolean(currentDropped && previousDropped);
 
   if (log.pain) {
     return buildSuggestion(exercise, 'review_pain', highestWeight, `${exercise.repMin}-${exercise.repMax}`, '记录到疼痛信号，暂停自动加重，先调整动作或降低负荷。');
@@ -44,20 +59,76 @@ export function calculateProgression(
     return buildSuggestion(exercise, 'maintain', highestWeight, `${exercise.repMin}-${exercise.repMax}`, '该动作未启用自动进阶，保持当前处方。');
   }
 
-  if (allSetsAtTop && rpeReasonable) {
+  if (allSetsAtTop && rpeReasonable && !context.fatigueHigh && !currentDropped) {
     const nextWeight = roundToHalfKg(highestWeight * (1 + getIncrementRate(exercise.movementType)));
-    return buildSuggestion(exercise, 'add_weight', nextWeight, `${exercise.repMin}`, '所有目标组达到次数上限，且 RPE 没有明显超标。');
+    const reason =
+      exercise.movementType === 'isolation' || exercise.movementType === 'core'
+        ? '所有目标组达到次数上限，RPE 合理；小肌群动作采用更保守的加重幅度。'
+        : '所有目标组达到次数上限，RPE 合理，且最近表现没有下降趋势。';
+    return buildSuggestion(exercise, 'add_weight', nextWeight, `${exercise.repMin}`, reason);
+  }
+
+  if (allSetsAtTop && (context.fatigueHigh || currentDropped)) {
+    return buildSuggestion(
+      exercise,
+      'maintain',
+      highestWeight,
+      `${exercise.repMin}-${exercise.repMax}`,
+      context.fatigueHigh ? '虽然次数达标，但本次疲劳偏高，先维持重量观察恢复。' : '次数达标，但最近表现有下降迹象，先维持重量确认稳定性。',
+    );
+  }
+
+  if (rpeTooHigh && lowestReps < exercise.repMin && (repeatedDrop || veryHighRpe)) {
+    return buildSuggestion(
+      exercise,
+      'reduce_load',
+      roundToHalfKg(highestWeight * 0.95),
+      `${exercise.repMin}-${exercise.repMax}`,
+      repeatedDrop ? '连续表现下降，且本次低于次数下限、RPE 偏高，下次先降负荷稳住质量。' : '本次明显低于次数下限且 RPE 过高，下次先小幅降负荷。',
+    );
   }
 
   if (rpeTooHigh && lowestReps < exercise.repMin) {
-    return buildSuggestion(exercise, 'reduce_load', roundToHalfKg(highestWeight * 0.95), `${exercise.repMin}-${exercise.repMax}`, '次数低于下限且 RPE 偏高，下次先降负荷稳住质量。');
+    return buildSuggestion(
+      exercise,
+      'maintain',
+      highestWeight,
+      `${exercise.repMin}-${exercise.repMax}`,
+      '这次低于次数下限且 RPE 偏高，但先按单次状态波动处理，下次维持重量观察。',
+    );
   }
 
   if (rpeTooHigh) {
     return buildSuggestion(exercise, 'maintain', highestWeight, `${exercise.repMin}-${exercise.repMax}`, 'RPE 偏高，下次维持重量，优先把动作质量和组间恢复拉回来。');
   }
 
+  if (repeatedDrop) {
+    return buildSuggestion(exercise, 'maintain', highestWeight, `${exercise.repMin}-${exercise.repMax}`, '最近连续两次表现下降，先维持重量，不急着加次数或加重。');
+  }
+
   return buildSuggestion(exercise, 'add_reps', highestWeight, `${Math.min(lowestReps + 1, exercise.repMax)}-${exercise.repMax}`, '还没全部达到次数上限，维持重量并优先增加次数。');
+}
+
+function getLogStats(log: ExerciseLog) {
+  const completedSets = log.sets.filter((set) => set.completed);
+  return {
+    completedSets: completedSets.length,
+    totalReps: completedSets.reduce((sum, set) => sum + set.reps, 0),
+    totalVolume: calculateVolume(completedSets),
+    averageRpe: completedSets.reduce((sum, set) => sum + set.rpe, 0) / Math.max(completedSets.length, 1),
+  };
+}
+
+function isPerformanceDrop(current: ReturnType<typeof getLogStats>, previous: ReturnType<typeof getLogStats>) {
+  if (current.completedSets === 0 || previous.completedSets === 0) {
+    return false;
+  }
+
+  const repsDropped = current.totalReps < previous.totalReps - 1;
+  const volumeDropped = current.totalVolume < previous.totalVolume * 0.97;
+  const rpeNotLower = current.averageRpe >= previous.averageRpe - 0.5;
+
+  return (repsDropped || volumeDropped) && rpeNotLower;
 }
 
 function buildSuggestion(

@@ -1,5 +1,5 @@
 import { calculateProgression, calculateVolume } from '@/domain/progression';
-import { ExerciseLog, ExerciseTemplate, SessionType, WorkoutSummary } from '@/types/training';
+import { ExerciseLog, ExerciseTemplate, ProgressionContext, SessionType, WorkoutSummary } from '@/types/training';
 
 const summaries = new Map<string, WorkoutSummary>();
 
@@ -23,17 +23,22 @@ export function saveWorkoutSummary(
   exerciseLogs: ExerciseLog[],
   exercises: ExerciseTemplate[],
   sessionType: SessionType,
+  contextsByExerciseId: Record<string, ProgressionContext> = {},
 ) {
+  const highRpeSets = exerciseLogs.flatMap((log) => log.sets).filter((set) => set.completed && set.rpe >= 9).length;
+  const fatigueHigh = highRpeSets >= 3;
   const suggestions = exerciseLogs.map((log) => {
     const exercise = exercises.find((item) => item.id === log.exerciseTemplateId);
     if (!exercise) {
       throw new Error(`Unknown exercise: ${log.exerciseTemplateId}`);
     }
-    return calculateProgression(exercise, log, sessionType);
+    return calculateProgression(exercise, log, sessionType, {
+      ...contextsByExerciseId[exercise.id],
+      fatigueHigh,
+    });
   });
 
   const totalVolume = exerciseLogs.reduce((sum, log) => sum + calculateVolume(log.sets), 0);
-  const highRpeSets = exerciseLogs.flatMap((log) => log.sets).filter((set) => set.completed && set.rpe >= 9).length;
   const summary: WorkoutSummary = {
     sessionId,
     completedAt: new Date().toISOString(),

@@ -21,6 +21,7 @@ export type WorkoutHistoryRecord = {
 };
 
 export type WorkoutHistoryExercise = {
+  exerciseId?: string;
   exerciseName: string;
   sets: SetLog[];
 };

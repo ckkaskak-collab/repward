@@ -80,6 +80,11 @@ export type ProgressionSuggestion = {
   reason: string;
 };
 
+export type ProgressionContext = {
+  previousLogs?: ExerciseLog[];
+  fatigueHigh?: boolean;
+};
+
 export type WorkoutSummary = {
   sessionId: string;
   completedAt: string;
