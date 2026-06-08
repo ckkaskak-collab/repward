@@ -64,9 +64,8 @@ export default function HomeScreen() {
       </Panel>
 
       <Panel>
-        <SectionTitle>下一次预告</SectionTitle>
-        <DataRow label={nextTemplate.name} value={nextTemplate.muscleGroups.join(' / ')} />
-        <DataRow label="滚动循环" value="分化顺序继续推进，不按自然周安排" />
+        <SectionTitle>下一练</SectionTitle>
+        <Text style={styles.nextTitle}>{nextTemplate.name}</Text>
       </Panel>
     </LabScreen>
   );
@@ -126,5 +125,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: labSpacing.sm,
+  },
+  nextTitle: {
+    color: labColors.text,
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '900',
   },
 });
