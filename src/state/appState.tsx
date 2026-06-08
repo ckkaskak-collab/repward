@@ -41,6 +41,7 @@ type AppStateValue = {
   updateTrainingDay: (dayId: string, patch: Partial<TrainingDayTemplate>) => void;
   updateExercise: (exerciseId: string, patch: Partial<ExerciseTemplate>) => void;
   addExerciseToDay: (dayId: string, exercise?: Partial<ExerciseTemplate>) => void;
+  deleteExercise: (exerciseId: string) => void;
   createProgram: (input: CreatePlanInput) => void;
   saveDraftAsProgram: () => void;
   advancePlan: () => void;
@@ -275,6 +276,30 @@ export function AppStateProvider({ children }: PropsWithChildren) {
                   },
                 ],
               }
+            : current,
+        );
+      },
+      deleteExercise(exerciseId) {
+        setActiveProgram((current) =>
+          current
+            ? (() => {
+                const deletedExercise = current.exercises.find((exercise) => exercise.id === exerciseId);
+                const remainingExercises = current.exercises.filter((exercise) => exercise.id !== exerciseId);
+                return {
+                  ...current,
+                  exercises: remainingExercises.map((exercise) =>
+                    deletedExercise && exercise.trainingDayTemplateId === deletedExercise.trainingDayTemplateId
+                      ? {
+                          ...exercise,
+                          orderIndex: remainingExercises
+                            .filter((item) => item.trainingDayTemplateId === exercise.trainingDayTemplateId)
+                            .sort((a, b) => a.orderIndex - b.orderIndex)
+                            .findIndex((item) => item.id === exercise.id),
+                        }
+                      : exercise,
+                  ),
+                };
+              })()
             : current,
         );
       },

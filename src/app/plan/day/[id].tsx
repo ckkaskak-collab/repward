@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ActionButton, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { useAppState } from '@/state/appState';
@@ -8,7 +8,7 @@ import { ExerciseTemplate } from '@/types/training';
 
 export default function TrainingDayEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { activeProgram, addExerciseToDay, updateExercise, updateTrainingDay } = useAppState();
+  const { activeProgram, addExerciseToDay, deleteExercise, updateExercise, updateTrainingDay } = useAppState();
   const day = activeProgram?.trainingDays.find((item) => item.id === id);
   const exercises =
     activeProgram && day
@@ -48,6 +48,7 @@ export default function TrainingDayEditScreen() {
             key={exercise.id}
             index={index}
             exercise={exercise}
+            onDelete={() => deleteExercise(exercise.id)}
             onChange={(patch) => updateExercise(exercise.id, patch)}
           />
         ))}
@@ -61,14 +62,21 @@ function ExerciseEditor({
   exercise,
   index,
   onChange,
+  onDelete,
 }: {
   exercise: ExerciseTemplate;
   index: number;
   onChange: (patch: Partial<ExerciseTemplate>) => void;
+  onDelete: () => void;
 }) {
   return (
     <View style={styles.exerciseCard}>
-      <Text style={styles.exerciseName}>{index + 1}. {exercise.name || '未命名动作'}</Text>
+      <View style={styles.exerciseHeader}>
+        <Text style={styles.exerciseName}>{index + 1}. {exercise.name || '未命名动作'}</Text>
+        <Pressable onPress={onDelete} style={styles.deleteButton}>
+          <Text style={styles.deleteButtonText}>删除</Text>
+        </Pressable>
+      </View>
       <EditField label="动作名" value={exercise.name} onChangeText={(name) => onChange({ name })} />
       <View style={styles.inputGrid}>
         <NumberField label="组数" value={exercise.targetSets} onChange={(targetSets) => onChange({ targetSets })} />
@@ -116,6 +124,25 @@ const styles = StyleSheet.create({
   exerciseName: {
     color: labColors.text,
     fontSize: 16,
+    fontWeight: '900',
+    flex: 1,
+  },
+  exerciseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: labSpacing.sm,
+  },
+  deleteButton: {
+    minHeight: 34,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 95, 109, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: labSpacing.sm,
+  },
+  deleteButtonText: {
+    color: labColors.red,
+    fontSize: 12,
     fontWeight: '900',
   },
   inputGrid: {
