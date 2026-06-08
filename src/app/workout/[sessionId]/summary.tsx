@@ -11,7 +11,7 @@ import { SuggestionType } from '@/types/training';
 
 export default function WorkoutSummaryScreen() {
   const { sessionId = 'current' } = useLocalSearchParams<{ sessionId: string }>();
-  const { activeProgram, advancePlan } = useAppState();
+  const { activeProgram } = useAppState();
 
   if (!activeProgram) {
     return (
@@ -81,7 +81,6 @@ export default function WorkoutSummaryScreen() {
         <ActionButton
           label="回到今日"
           onPress={() => {
-            advancePlan();
             router.replace('/');
           }}
           tone="blue"

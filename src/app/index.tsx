@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ActionButton, Badge, DataRow, LabScreen, Metric, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { getNextTrainingPreview, getPlanRhythmLabel, getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
-import { labColors, labSpacing } from '@/theme/lab';
+import { labColors, labRadius, labSpacing } from '@/theme/lab';
 
 export default function HomeScreen() {
   const { activeProgram } = useAppState();
@@ -31,8 +31,9 @@ export default function HomeScreen() {
   const todayTemplate = getTrainingDayForRollingIndex(plan, trainingDays);
   const nextTemplate = getNextTrainingPreview(plan, trainingDays);
   const todayExercises = exercises.filter((exercise) => exercise.trainingDayTemplateId === todayTemplate.id);
-  const statusLabel = sessionType === 'training' ? '训练日' : sessionType === 'deload' ? '减载日' : '休息日';
-  const statusTone = sessionType === 'training' ? 'green' : sessionType === 'deload' ? 'amber' : 'blue';
+  const isCompleted = activeProgram.completedDayIndex === plan.currentDayIndex;
+  const statusLabel = isCompleted ? '已完成' : sessionType === 'training' ? '训练日' : sessionType === 'deload' ? '减载日' : '休息日';
+  const statusTone = isCompleted ? 'green' : sessionType === 'training' ? 'green' : sessionType === 'deload' ? 'amber' : 'blue';
   return (
     <LabScreen>
       <TopBar label="训练控制台" title="今天练什么" action={<Badge tone={statusTone}>{statusLabel}</Badge>} />
@@ -49,7 +50,13 @@ export default function HomeScreen() {
           <Metric label="节奏" value={getPlanRhythmLabel(plan)} />
           <Metric label="减载" value={plan.deloadIntervalWeeks > 0 ? `第 ${plan.deloadIntervalWeeks + 1} 个循环` : '未设置'} tone="amber" />
         </View>
-        <ActionButton label={sessionType === 'rest' ? '仍然训练' : '开始训练'} href="/workout/current" />
+        {isCompleted ? (
+          <View style={styles.completedButton}>
+            <Text style={styles.completedButtonText}>已完成</Text>
+          </View>
+        ) : (
+          <ActionButton label={sessionType === 'rest' ? '仍然训练' : '开始训练'} href="/workout/current" />
+        )}
       </Panel>
 
       <Panel>
@@ -130,6 +137,20 @@ const styles = StyleSheet.create({
     color: labColors.text,
     fontSize: 20,
     lineHeight: 26,
+    fontWeight: '900',
+  },
+  completedButton: {
+    minHeight: 52,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(184, 255, 61, 0.4)',
+    backgroundColor: 'rgba(184, 255, 61, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  completedButtonText: {
+    color: labColors.green,
+    fontSize: 15,
     fontWeight: '900',
   },
 });

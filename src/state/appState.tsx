@@ -7,6 +7,8 @@ export type ActiveProgram = {
   plan: TrainingPlan;
   trainingDays: TrainingDayTemplate[];
   exercises: ExerciseTemplate[];
+  completedDayIndex?: number;
+  completedAt?: string;
 };
 
 export type WorkoutHistoryRecord = {
@@ -62,6 +64,7 @@ type AppStateValue = {
   saveDraftAsProgram: () => void;
   addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'id' | 'date'>) => void;
   deleteWorkoutHistory: (historyId: string) => void;
+  markCurrentWorkoutCompleted: () => void;
   advancePlan: () => void;
   clearProgram: () => void;
 };
@@ -365,6 +368,17 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       deleteWorkoutHistory(historyId) {
         setWorkoutHistory((current) => current.filter((record) => record.id !== historyId));
       },
+      markCurrentWorkoutCompleted() {
+        setActiveProgram((current) =>
+          current
+            ? {
+                ...current,
+                completedDayIndex: current.plan.currentDayIndex,
+                completedAt: new Date().toISOString(),
+              }
+            : current,
+        );
+      },
       advancePlan() {
         setActiveProgram((current) =>
           current
@@ -378,6 +392,8 @@ export function AppStateProvider({ children }: PropsWithChildren) {
                     currentDayIndex: current.plan.currentDayIndex + 1,
                     currentWeek: isLastTrainingDay ? current.plan.currentWeek + 1 : current.plan.currentWeek,
                   },
+                  completedDayIndex: undefined,
+                  completedAt: undefined,
                 };
               })()
             : current,
