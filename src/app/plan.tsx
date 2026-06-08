@@ -69,13 +69,13 @@ export default function PlanScreen() {
       </Panel>
 
       <Panel>
-        <SectionTitle>自定义分化</SectionTitle>
+        <SectionTitle>训练日</SectionTitle>
         {trainingDays.map((day) => {
           const dayExercises = exercises.filter((exercise) => exercise.trainingDayTemplateId === day.id);
           return (
             <View key={day.id} style={styles.dayRow}>
               <View style={styles.dayCopy}>
-                <DataRow label={day.name} value={day.muscleGroups.join(' / ')} />
+                <DataRow label="名称" value={day.name} />
                 <DataRow label="动作数量" value={`${dayExercises.length} 个`} />
               </View>
               <ActionButton label="编辑" href={`/plan/day/${day.id}`} tone="ghost" />
