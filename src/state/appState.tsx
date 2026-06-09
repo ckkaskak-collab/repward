@@ -70,6 +70,7 @@ type AppStateValue = {
   addExerciseToDay: (dayId: string, exercise?: Partial<ExerciseTemplate>) => void;
   deleteExercise: (exerciseId: string) => void;
   loadProgram: (program: ActiveProgram) => void;
+  loadHistory: (history: WorkoutHistoryRecord[]) => void;
   createProgram: (input: CreatePlanInput) => void;
   saveDraftAsProgram: () => void;
   addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'date' | 'dateKey'> & { id?: string }) => string;
@@ -370,6 +371,9 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       },
       loadProgram(program) {
         setActiveProgram(program);
+      },
+      loadHistory(history) {
+        setWorkoutHistory(history);
       },
       createProgram(input) {
         createProgramFromInput(input);
