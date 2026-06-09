@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -11,7 +11,7 @@ import { ExerciseLog, ExerciseTemplate, ProgressionContext, SetLog } from '@/typ
 import { createInitialExerciseLogs, saveWorkoutSummary } from '@/state/workoutStore';
 
 export default function WorkoutScreen() {
-  const { sessionId = 'today' } = useLocalSearchParams<{ sessionId: string }>();
+
   const { activeProgram, workoutHistory, addWorkoutHistory, markCurrentWorkoutCompleted } = useAppState();
   const day = activeProgram ? getTrainingDayForRollingIndex(activeProgram.plan, activeProgram.trainingDays) : null;
   const exercises = useMemo(
@@ -104,8 +104,10 @@ export default function WorkoutScreen() {
   function completeWorkout() {
     const contextsByExerciseId = buildProgressionContexts(exercises, workoutHistory);
     const sessionType = getTodaySessionType(program.plan);
-    const summary = saveWorkoutSummary(sessionId, logs, exercises, sessionType, contextsByExerciseId);
+    const historyId = `history-${Date.now()}`;
+    const summary = saveWorkoutSummary(historyId, logs, exercises, sessionType, contextsByExerciseId);
     addWorkoutHistory({
+      id: historyId,
       dayName: trainingDay.name,
       completedExercises: logs.length,
       totalVolume: Math.round(summary.totalVolume),
@@ -114,9 +116,10 @@ export default function WorkoutScreen() {
         exerciseName: exercises.find((exercise) => exercise.id === log.exerciseTemplateId)?.name ?? '未命名动作',
         sets: log.sets,
       })),
+      summary,
     });
     markCurrentWorkoutCompleted(sessionType);
-    router.push('/workout/summary');
+    router.push(`/workout/${historyId}/summary`);
   }
 
   return (

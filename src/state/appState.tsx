@@ -1,7 +1,10 @@
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
-import { ExerciseTemplate, RhythmType, SessionType, SetLog, TrainingDayTemplate, TrainingPlan } from '@/types/training';
+import { labColors } from '@/theme/lab';
+import { ExerciseTemplate, RhythmType, SessionType, SetLog, TrainingDayTemplate, TrainingPlan, WorkoutSummary } from '@/types/training';
 
 export type ActiveProgram = {
   plan: TrainingPlan;
@@ -21,6 +24,7 @@ export type WorkoutHistoryRecord = {
   completedExercises: number;
   totalVolume: number;
   exercises?: WorkoutHistoryExercise[];
+  summary?: WorkoutSummary;
 };
 
 export type WorkoutHistoryExercise = {
@@ -68,7 +72,7 @@ type AppStateValue = {
   loadProgram: (program: ActiveProgram) => void;
   createProgram: (input: CreatePlanInput) => void;
   saveDraftAsProgram: () => void;
-  addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'id' | 'date' | 'dateKey'>) => void;
+  addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'date' | 'dateKey'> & { id?: string }) => string;
   deleteWorkoutHistory: (historyId: string) => void;
   markCurrentWorkoutCompleted: (sessionType: SessionType) => void;
   advancePlan: () => void;
@@ -107,64 +111,74 @@ function createInitialDraft(): OnboardingDraft {
   };
 }
 
-function readStoredJson<T>(key: string): T | null {
-  try {
-    if (typeof globalThis.localStorage === 'undefined') {
-      return null;
-    }
-    const raw = globalThis.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredJson(key: string, value: unknown) {
-  try {
-    if (typeof globalThis.localStorage === 'undefined') {
-      return;
-    }
-    globalThis.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Local persistence is best-effort in the mock prototype.
-  }
-}
-
-function removeStoredJson(key: string) {
-  try {
-    if (typeof globalThis.localStorage === 'undefined') {
-      return;
-    }
-    globalThis.localStorage.removeItem(key);
-  } catch {
-    // Local persistence is best-effort in the mock prototype.
-  }
-}
+// Local persistence is managed asynchronously via AsyncStorage.
 
 export function AppStateProvider({ children }: PropsWithChildren) {
-  const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(() =>
-    advanceCompletedProgramIfNewDay(readStoredJson<ActiveProgram>(ACTIVE_PROGRAM_STORAGE_KEY), new Date()),
-  );
-  const [draft, setDraft] = useState<OnboardingDraft>(() => readStoredJson<OnboardingDraft>(DRAFT_STORAGE_KEY) ?? createInitialDraft());
-  const [workoutHistory, setWorkoutHistory] = useState<WorkoutHistoryRecord[]>(() =>
-    readStoredJson<WorkoutHistoryRecord[]>(WORKOUT_HISTORY_STORAGE_KEY) ?? [],
-  );
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(null);
+  const [draft, setDraft] = useState<OnboardingDraft>(createInitialDraft());
+  const [workoutHistory, setWorkoutHistory] = useState<WorkoutHistoryRecord[]>([]);
 
   useEffect(() => {
-    if (activeProgram) {
-      writeStoredJson(ACTIVE_PROGRAM_STORAGE_KEY, activeProgram);
-    } else {
-      removeStoredJson(ACTIVE_PROGRAM_STORAGE_KEY);
+    async function loadStoredData() {
+      try {
+        const [activeProgramRaw, draftRaw, workoutHistoryRaw] = await Promise.all([
+          AsyncStorage.getItem(ACTIVE_PROGRAM_STORAGE_KEY),
+          AsyncStorage.getItem(DRAFT_STORAGE_KEY),
+          AsyncStorage.getItem(WORKOUT_HISTORY_STORAGE_KEY),
+        ]);
+
+        if (activeProgramRaw) {
+          const parsedActiveProgram = JSON.parse(activeProgramRaw) as ActiveProgram;
+          setActiveProgram(advanceCompletedProgramIfNewDay(parsedActiveProgram, new Date()));
+        }
+
+        if (draftRaw) {
+          setDraft(JSON.parse(draftRaw) as OnboardingDraft);
+        }
+
+        if (workoutHistoryRaw) {
+          setWorkoutHistory(JSON.parse(workoutHistoryRaw) as WorkoutHistoryRecord[]);
+        }
+      } catch (error) {
+        console.error('Error loading stored fitness app data:', error);
+      } finally {
+        setIsLoaded(true);
+      }
     }
-  }, [activeProgram]);
+
+    loadStoredData();
+  }, []);
 
   useEffect(() => {
-    writeStoredJson(DRAFT_STORAGE_KEY, draft);
-  }, [draft]);
+    if (!isLoaded) return;
+
+    if (activeProgram) {
+      AsyncStorage.setItem(ACTIVE_PROGRAM_STORAGE_KEY, JSON.stringify(activeProgram)).catch((err) => {
+        console.error('Failed to save active program', err);
+      });
+    } else {
+      AsyncStorage.removeItem(ACTIVE_PROGRAM_STORAGE_KEY).catch((err) => {
+        console.error('Failed to remove active program', err);
+      });
+    }
+  }, [activeProgram, isLoaded]);
 
   useEffect(() => {
-    writeStoredJson(WORKOUT_HISTORY_STORAGE_KEY, workoutHistory);
-  }, [workoutHistory]);
+    if (!isLoaded) return;
+
+    AsyncStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft)).catch((err) => {
+      console.error('Failed to save draft', err);
+    });
+  }, [draft, isLoaded]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    AsyncStorage.setItem(WORKOUT_HISTORY_STORAGE_KEY, JSON.stringify(workoutHistory)).catch((err) => {
+      console.error('Failed to save workout history', err);
+    });
+  }, [workoutHistory, isLoaded]);
 
   function createProgramFromInput(input: CreatePlanInput) {
     const planId = `plan-${Date.now()}`;
@@ -365,10 +379,11 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       },
       addWorkoutHistory(record) {
         const today = new Date();
+        const recordId = record.id || `history-${Date.now()}`;
         setWorkoutHistory((current) => [
           {
             ...record,
-            id: `history-${Date.now()}`,
+            id: recordId,
             dateKey: getDateKey(today),
             date: today.toLocaleDateString('zh-CN', {
               month: '2-digit',
@@ -377,6 +392,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
           },
           ...current,
         ]);
+        return recordId;
       },
       deleteWorkoutHistory(historyId) {
         setWorkoutHistory((current) => current.filter((record) => record.id !== historyId));
@@ -404,6 +420,14 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     }),
     [activeProgram, draft, workoutHistory],
   );
+
+  if (!isLoaded) {
+    return (
+      <View style={{ flex: 1, backgroundColor: labColors.background, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color={labColors.green} />
+      </View>
+    );
+  }
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

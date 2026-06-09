@@ -2,8 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
+import { getSuggestionLabel } from '@/domain/progression';
 import { useAppState, WorkoutHistoryExercise } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
+import { SuggestionType } from '@/types/training';
 
 export default function HistoryDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,8 +34,26 @@ export default function HistoryDetailScreen() {
         <DataRow label="总容量" value={`${record.totalVolume} kg`} />
       </Panel>
 
+      {record.summary?.fatigueWarning ? (
+        <Panel>
+          <SectionTitle>疲劳提示</SectionTitle>
+          <Text style={styles.warningText}>{record.summary.fatigueWarning}</Text>
+        </Panel>
+      ) : null}
+
       {record.exercises?.length ? (
-        record.exercises.map((exercise, index) => <HistoryExerciseCard key={`${exercise.exerciseName}-${index}`} exercise={exercise} />)
+        record.exercises.map((exercise, index) => {
+          const suggestion = record.summary?.suggestions?.find(
+            (s) => s.exerciseTemplateId === exercise.exerciseId
+          );
+          return (
+            <HistoryExerciseCard
+              key={`${exercise.exerciseName}-${index}`}
+              exercise={exercise}
+              suggestion={suggestion}
+            />
+          );
+        })
       ) : (
         <Panel>
           <SectionTitle>训练内容</SectionTitle>
@@ -44,7 +64,18 @@ export default function HistoryDetailScreen() {
   );
 }
 
-function HistoryExerciseCard({ exercise }: { exercise: WorkoutHistoryExercise }) {
+function HistoryExerciseCard({
+  exercise,
+  suggestion,
+}: {
+  exercise: WorkoutHistoryExercise;
+  suggestion?: {
+    suggestionType: SuggestionType;
+    nextWeight: number;
+    nextRepTarget: string;
+    reason: string;
+  };
+}) {
   const volume = exercise.sets.reduce((sum, set) => sum + set.weight * set.reps, 0);
 
   return (
@@ -71,6 +102,18 @@ function HistoryExerciseCard({ exercise }: { exercise: WorkoutHistoryExercise })
           <ReadOnlyCell value={`${set.rpe}`} />
         </View>
       ))}
+
+      {suggestion ? (
+        <View style={[styles.suggestionBox, getCardStyle(suggestion.suggestionType)]}>
+          <View style={styles.suggestionHeader}>
+            <Text style={styles.suggestionTitle}>下次建议</Text>
+            <Badge tone={getTone(suggestion.suggestionType)}>{getSuggestionLabel(suggestion.suggestionType)}</Badge>
+          </View>
+          <DataRow label="下次负荷" value={`${suggestion.nextWeight} kg`} />
+          <DataRow label="次数目标" value={suggestion.nextRepTarget} />
+          <Text style={styles.reasonText}>{suggestion.reason}</Text>
+        </View>
+      ) : null}
     </Panel>
   );
 }
@@ -166,4 +209,70 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '900',
   },
+  suggestionBox: {
+    marginTop: 8,
+    gap: 6,
+    padding: 10,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  suggestionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  suggestionTitle: {
+    color: labColors.text,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  reasonText: {
+    color: labColors.soft,
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  warningText: {
+    color: labColors.amber,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '800',
+  },
+  cardNeutral: {
+    borderColor: labColors.border,
+    backgroundColor: labColors.surface,
+  },
+  cardGreen: {
+    borderColor: 'rgba(167, 209, 41, 0.4)',
+    backgroundColor: 'rgba(167, 209, 41, 0.05)',
+  },
+  cardBlue: {
+    borderColor: 'rgba(35, 124, 145, 0.2)',
+    backgroundColor: 'rgba(35, 124, 145, 0.04)',
+  },
+  cardAmber: {
+    borderColor: 'rgba(185, 109, 28, 0.2)',
+    backgroundColor: 'rgba(185, 109, 28, 0.04)',
+  },
+  cardRed: {
+    borderColor: 'rgba(201, 77, 67, 0.2)',
+    backgroundColor: 'rgba(201, 77, 67, 0.04)',
+  },
 });
+
+function getTone(type: SuggestionType) {
+  if (type === 'add_weight') return 'green';
+  if (type === 'add_reps') return 'blue';
+  if (type === 'reduce_load' || type === 'review_pain') return 'red';
+  if (type === 'deload') return 'amber';
+  return 'amber';
+}
+
+function getCardStyle(type: SuggestionType) {
+  if (type === 'add_weight') return styles.cardGreen;
+  if (type === 'add_reps') return styles.cardBlue;
+  if (type === 'reduce_load' || type === 'review_pain') return styles.cardRed;
+  if (type === 'deload') return styles.cardAmber;
+  return styles.cardNeutral;
+}

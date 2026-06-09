@@ -11,7 +11,7 @@ import { SuggestionType } from '@/types/training';
 
 export default function WorkoutSummaryScreen() {
   const { sessionId = 'current' } = useLocalSearchParams<{ sessionId: string }>();
-  const { activeProgram } = useAppState();
+  const { activeProgram, workoutHistory } = useAppState();
 
   if (!activeProgram) {
     return (
@@ -27,14 +27,24 @@ export default function WorkoutSummaryScreen() {
   }
   const todayDay = getTrainingDayForRollingIndex(activeProgram.plan, activeProgram.trainingDays);
   const todayExercises = activeProgram.exercises.filter((exercise) => exercise.trainingDayTemplateId === todayDay.id);
-  const summary =
-    getWorkoutSummary(sessionId) ??
-    saveWorkoutSummary(
+  // 1. 优先从历史记录中匹配已保存的总结
+  const historyRecord = workoutHistory.find((item) => item.id === sessionId);
+  let summary = historyRecord?.summary;
+
+  if (!summary) {
+    // 2. 尝试从内存 Map 中读取
+    summary = getWorkoutSummary(sessionId);
+  }
+
+  if (!summary) {
+    // 3. 如果仍无，则保底生成一个初始总结并缓存
+    summary = saveWorkoutSummary(
       sessionId,
       createInitialExerciseLogs(todayExercises),
       todayExercises,
       getTodaySessionType(activeProgram.plan),
     );
+  }
   const completedExercises = summary.exerciseLogs.length;
   const topSignal = summary.suggestions[0]?.suggestionType ?? 'maintain';
 

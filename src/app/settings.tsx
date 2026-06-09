@@ -16,7 +16,7 @@ export default function SettingsScreen() {
         <DataRow label="后端" value="未接入" />
         <DataRow label="AI" value="未接入" />
         <DataRow label="当前计划" value={activeProgram ? activeProgram.plan.name : '未创建'} />
-        <Text style={styles.note}>当前版本只做本地原型存储；Web 端可通过 localStorage 保留数据，真机可靠持久化尚未接入。</Text>
+        <Text style={styles.note}>当前版本只做本地原型存储；数据会可靠保存在设备本地存储中（AsyncStorage），重新启动后不会丢失。</Text>
       </Panel>
 
       {activeProgram ? (
