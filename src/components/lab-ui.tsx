@@ -90,17 +90,31 @@ export function ActionButton({
   href?: string;
   tone?: 'green' | 'blue' | 'ghost';
 }) {
-  const content = (
-    <View style={[styles.button, buttonTones[tone]]}>
+  const renderContent = (pressed: boolean) => (
+    <View style={[styles.button, buttonTones[tone], pressed && styles.buttonPressed]}>
       <Text style={[styles.buttonText, tone === 'blue' && styles.blueButtonText, tone === 'ghost' && styles.ghostButtonText]}>{label}</Text>
     </View>
   );
 
   if (href) {
-    return <Pressable onPress={() => router.push(href)}>{content}</Pressable>;
+    return (
+      <Pressable
+        onPress={() => router.push(href)}
+        style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+      >
+        {({ pressed }) => renderContent(pressed)}
+      </Pressable>
+    );
   }
 
-  return <Pressable onPress={onPress}>{content}</Pressable>;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+    >
+      {({ pressed }) => renderContent(pressed)}
+    </Pressable>
+  );
 }
 
 export function DataRow({ label, value, valueStyle }: { label: string; value: string; valueStyle?: StyleProp<TextStyle> }) {
@@ -327,5 +341,8 @@ const styles = StyleSheet.create({
   },
   navTextActive: {
     color: labColors.black,
+  },
+  buttonPressed: {
+    opacity: 0.76,
   },
 });
