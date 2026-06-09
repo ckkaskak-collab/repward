@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ActionButton, DataRow, LabScreen, Metric, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { mockExercises, mockPlan, mockTrainingDays } from '@/data/mockTraining';
+import { getExerciseLoadLabel } from '@/domain/progression';
 import { getRhythmLabel } from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
 import { labSpacing } from '@/theme/lab';
@@ -20,6 +21,7 @@ export default function ExamplePlanScreen() {
       },
       trainingDays: mockTrainingDays.map((day) => ({ ...day })),
       exercises: mockExercises.map((exercise) => ({ ...exercise })),
+      startedDateKey: getDateKey(new Date()),
     });
     router.replace('/');
   }
@@ -48,7 +50,7 @@ export default function ExamplePlanScreen() {
                 <DataRow
                   key={exercise.id}
                   label={exercise.name}
-                  value={`${exercise.targetSets} 组 · ${exercise.repMin}-${exercise.repMax} 次 · ${exercise.startingWeight}kg`}
+                  value={`${exercise.targetSets} 组 · ${exercise.repMin}-${exercise.repMax} 次 · ${getExerciseLoadLabel(exercise)}`}
                 />
               ))}
             </View>
@@ -60,6 +62,13 @@ export default function ExamplePlanScreen() {
       <ActionButton label="创建自己的训练计划" href="/onboarding/plan-basics" tone="ghost" />
     </LabScreen>
   );
+}
+
+function getDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 const styles = StyleSheet.create({

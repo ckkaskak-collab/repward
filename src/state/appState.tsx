@@ -1,19 +1,22 @@
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 
-import { getTrainingDayForRollingIndex } from '@/domain/schedule';
-import { ExerciseTemplate, RhythmType, SetLog, TrainingDayTemplate, TrainingPlan } from '@/types/training';
+import { getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
+import { ExerciseTemplate, RhythmType, SessionType, SetLog, TrainingDayTemplate, TrainingPlan } from '@/types/training';
 
 export type ActiveProgram = {
   plan: TrainingPlan;
   trainingDays: TrainingDayTemplate[];
   exercises: ExerciseTemplate[];
+  startedDateKey?: string;
   completedDayIndex?: number;
   completedAt?: string;
+  completedSessionType?: SessionType;
 };
 
 export type WorkoutHistoryRecord = {
   id: string;
   date: string;
+  dateKey?: string;
   dayName: string;
   completedExercises: number;
   totalVolume: number;
@@ -42,6 +45,7 @@ export type DraftExercise = {
   repMin: number;
   repMax: number;
   startingWeight: number;
+  startingWeightLabel?: string;
   targetRpe: number;
   restSeconds: number;
 };
@@ -64,9 +68,9 @@ type AppStateValue = {
   loadProgram: (program: ActiveProgram) => void;
   createProgram: (input: CreatePlanInput) => void;
   saveDraftAsProgram: () => void;
-  addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'id' | 'date'>) => void;
+  addWorkoutHistory: (record: Omit<WorkoutHistoryRecord, 'id' | 'date' | 'dateKey'>) => void;
   deleteWorkoutHistory: (historyId: string) => void;
-  markCurrentWorkoutCompleted: () => void;
+  markCurrentWorkoutCompleted: (sessionType: SessionType) => void;
   advancePlan: () => void;
   clearProgram: () => void;
 };
@@ -139,7 +143,7 @@ function removeStoredJson(key: string) {
 
 export function AppStateProvider({ children }: PropsWithChildren) {
   const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(() =>
-    readStoredJson<ActiveProgram>(ACTIVE_PROGRAM_STORAGE_KEY),
+    advanceCompletedProgramIfNewDay(readStoredJson<ActiveProgram>(ACTIVE_PROGRAM_STORAGE_KEY), new Date()),
   );
   const [draft, setDraft] = useState<OnboardingDraft>(() => readStoredJson<OnboardingDraft>(DRAFT_STORAGE_KEY) ?? createInitialDraft());
   const [workoutHistory, setWorkoutHistory] = useState<WorkoutHistoryRecord[]>(() =>
@@ -203,12 +207,13 @@ export function AppStateProvider({ children }: PropsWithChildren) {
           targetRpe: exercise.targetRpe,
           restSeconds: exercise.restSeconds,
           startingWeight: exercise.startingWeight,
+          startingWeightLabel: exercise.startingWeightLabel,
           progressionEnabled: true,
           orderIndex: exerciseIndex,
         }));
     });
 
-    setActiveProgram({ plan, trainingDays, exercises });
+    setActiveProgram({ plan, trainingDays, exercises, startedDateKey: getDateKey(new Date()) });
   }
 
   const value = useMemo<AppStateValue>(
@@ -315,6 +320,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
                     targetRpe: exercise.targetRpe ?? 8,
                     restSeconds: exercise.restSeconds ?? 120,
                     startingWeight: exercise.startingWeight ?? 20,
+                    startingWeightLabel: exercise.startingWeightLabel,
                     progressionEnabled: exercise.progressionEnabled ?? true,
                     orderIndex:
                       current.exercises.filter((item) => item.trainingDayTemplateId === dayId).length,
@@ -358,11 +364,13 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         createProgramFromInput(draft);
       },
       addWorkoutHistory(record) {
+        const today = new Date();
         setWorkoutHistory((current) => [
           {
             ...record,
             id: `history-${Date.now()}`,
-            date: new Date().toLocaleDateString('zh-CN', {
+            dateKey: getDateKey(today),
+            date: today.toLocaleDateString('zh-CN', {
               month: '2-digit',
               day: '2-digit',
             }),
@@ -373,36 +381,20 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       deleteWorkoutHistory(historyId) {
         setWorkoutHistory((current) => current.filter((record) => record.id !== historyId));
       },
-      markCurrentWorkoutCompleted() {
+      markCurrentWorkoutCompleted(sessionType) {
         setActiveProgram((current) =>
           current
             ? {
                 ...current,
                 completedDayIndex: current.plan.currentDayIndex,
                 completedAt: new Date().toISOString(),
+                completedSessionType: sessionType,
               }
             : current,
         );
       },
       advancePlan() {
-        setActiveProgram((current) =>
-          current
-            ? (() => {
-                const currentDay = getTrainingDayForRollingIndex(current.plan, current.trainingDays);
-                const isLastTrainingDay = currentDay.orderIndex === current.trainingDays.length - 1;
-                return {
-                  ...current,
-                  plan: {
-                    ...current.plan,
-                    currentDayIndex: current.plan.currentDayIndex + 1,
-                    currentWeek: isLastTrainingDay ? current.plan.currentWeek + 1 : current.plan.currentWeek,
-                  },
-                  completedDayIndex: undefined,
-                  completedAt: undefined,
-                };
-              })()
-            : current,
-        );
+        setActiveProgram((current) => (current ? advanceProgram(current) : current));
       },
       clearProgram() {
         setActiveProgram(null);
@@ -414,6 +406,54 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   );
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
+}
+
+function getDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function advanceCompletedProgramIfNewDay(program: ActiveProgram | null, today: Date) {
+  if (!program?.completedAt || program.completedDayIndex === undefined) {
+    return program;
+  }
+
+  const completedDateKey = getDateKey(new Date(program.completedAt));
+  const todayDateKey = getDateKey(today);
+
+  return completedDateKey < todayDateKey ? advanceProgram(program) : program;
+}
+
+function advanceProgram(current: ActiveProgram): ActiveProgram {
+  const currentDay = getTrainingDayForRollingIndex(current.plan, current.trainingDays);
+  const isLastTrainingDay = currentDay.orderIndex === current.trainingDays.length - 1;
+  const completedSessionType = current.completedSessionType ?? getTodaySessionType(current.plan);
+  const nextDayIndex =
+    completedSessionType === 'rest'
+      ? getDayIndexAfterForcedRestWorkout(current.plan)
+      : current.plan.currentDayIndex + 1;
+
+  return {
+    ...current,
+    plan: {
+      ...current.plan,
+      currentDayIndex: nextDayIndex,
+      currentWeek: isLastTrainingDay ? current.plan.currentWeek + 1 : current.plan.currentWeek,
+    },
+    completedDayIndex: undefined,
+    completedAt: undefined,
+    completedSessionType: undefined,
+  };
+}
+
+function getDayIndexAfterForcedRestWorkout(plan: TrainingPlan) {
+  let cursor = plan.currentDayIndex + 1;
+  while (getTodaySessionType({ ...plan, currentDayIndex: cursor }) === 'rest') {
+    cursor += 1;
+  }
+  return cursor + 1;
 }
 
 export function useAppState() {

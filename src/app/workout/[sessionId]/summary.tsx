@@ -25,7 +25,6 @@ export default function WorkoutSummaryScreen() {
       </LabScreen>
     );
   }
-
   const todayDay = getTrainingDayForRollingIndex(activeProgram.plan, activeProgram.trainingDays);
   const todayExercises = activeProgram.exercises.filter((exercise) => exercise.trainingDayTemplateId === todayDay.id);
   const summary =
@@ -62,7 +61,7 @@ export default function WorkoutSummaryScreen() {
                 <Text style={styles.exerciseName}>{exercise?.name}</Text>
                 <Badge tone={getTone(suggestion.suggestionType)}>{getSuggestionLabel(suggestion.suggestionType)}</Badge>
               </View>
-              <DataRow label="下次重量" value={`${suggestion.nextWeight} kg`} />
+              <DataRow label="下次负荷" value={exercise?.startingWeightLabel?.trim() || `${suggestion.nextWeight} kg`} />
               <DataRow label="次数目标" value={suggestion.nextRepTarget} />
               <Text style={styles.reason}>{suggestion.reason}</Text>
             </View>
@@ -85,7 +84,7 @@ export default function WorkoutSummaryScreen() {
           }}
           tone="blue"
         />
-        <ActionButton label="查看历史" href="/history" tone="ghost" />
+        <ActionButton label="查看历史" onPress={() => router.replace('/history')} tone="ghost" />
       </View>
     </LabScreen>
   );

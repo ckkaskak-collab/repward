@@ -1,18 +1,25 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { ActionButton, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { getRhythmLabel } from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
-import { labSpacing } from '@/theme/lab';
+import { labColors, labSpacing } from '@/theme/lab';
 import { RhythmType } from '@/types/training';
 
 export default function ReviewPlanScreen() {
   const { draft, saveDraftAsProgram } = useAppState();
   const dayNames = draft.dayNames.slice(0, draft.splitCount);
   const preview = buildPreview(dayNames, draft.rhythmType);
+  const emptyDayNames = dayNames.filter((_, index) =>
+    !(draft.exercisesByDay[`day-${index}`] ?? []).some((exercise) => exercise.name.trim().length > 0),
+  );
+  const canStartPlan = emptyDayNames.length === 0;
 
   function startPlan() {
+    if (!canStartPlan) {
+      return;
+    }
     saveDraftAsProgram();
     router.replace('/');
   }
@@ -48,7 +55,16 @@ export default function ReviewPlanScreen() {
       </Panel>
 
       <View style={styles.actions}>
-        <ActionButton label="开始执行计划" onPress={startPlan} />
+        {!canStartPlan ? (
+          <Text style={styles.warning}>
+            请先给 {emptyDayNames.join('、')} 添加至少 1 个动作，再开始执行计划。
+          </Text>
+        ) : null}
+        {canStartPlan ? (
+          <ActionButton label="开始执行计划" onPress={startPlan} />
+        ) : (
+          <ActionButton label="返回添加动作" href="/onboarding/exercises" tone="blue" />
+        )}
       </View>
     </LabScreen>
   );
@@ -71,5 +87,11 @@ function buildPreview(dayNames: string[], rhythmType: RhythmType) {
 const styles = StyleSheet.create({
   actions: {
     gap: labSpacing.sm,
+  },
+  warning: {
+    color: labColors.amber,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '800',
   },
 });

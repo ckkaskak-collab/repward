@@ -82,7 +82,7 @@ function ExerciseEditor({
         <NumberField label="组数" value={exercise.targetSets} onChange={(targetSets) => onChange({ targetSets })} />
         <NumberField label="次数下限" value={exercise.repMin} onChange={(repMin) => onChange({ repMin })} />
         <NumberField label="次数上限" value={exercise.repMax} onChange={(repMax) => onChange({ repMax })} />
-        <NumberField label="初始重量" value={exercise.startingWeight} onChange={(startingWeight) => onChange({ startingWeight })} />
+        <LoadField label="初始负荷" exercise={exercise} onChange={onChange} />
         <NumberField label="目标 RPE" value={exercise.targetRpe} onChange={(targetRpe) => onChange({ targetRpe })} />
         <NumberField label="休息秒数" value={exercise.restSeconds} onChange={(restSeconds) => onChange({ restSeconds })} />
       </View>
@@ -107,6 +107,39 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
         value={String(value)}
         onChangeText={(text) => onChange(Number(text) || 0)}
         keyboardType="decimal-pad"
+        selectTextOnFocus
+        style={styles.input}
+      />
+    </View>
+  );
+}
+
+function LoadField({
+  label,
+  exercise,
+  onChange,
+}: {
+  label: string;
+  exercise: ExerciseTemplate;
+  onChange: (patch: Partial<ExerciseTemplate>) => void;
+}) {
+  const value = exercise.startingWeightLabel ?? String(exercise.startingWeight);
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={(text) => {
+          const trimmed = text.trim();
+          const numericValue = Number(trimmed);
+          onChange({
+            startingWeight: Number.isFinite(numericValue) && trimmed.length > 0 ? numericValue : 0,
+            startingWeightLabel: Number.isFinite(numericValue) && trimmed.length > 0 ? undefined : text,
+          });
+        }}
+        placeholder="例如：72.5 或 自重"
+        placeholderTextColor={labColors.muted}
         selectTextOnFocus
         style={styles.input}
       />

@@ -1,56 +1,63 @@
-# Welcome to your Expo app 👋
+# 增肌周期训练 App
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Expo + React Native + TypeScript 本地原型，用来验证“自定义训练分化 -> 今日训练 -> 逐组记录 -> 生成下次进阶建议”的增肌训练闭环。
 
-## Get started
+当前版本是本地 mock/MVP，不是已接 Supabase 的生产 App。
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## 快速开始
 
 ```bash
-npm run reset-project
+npm install
+npm run start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+常用命令：
 
-### Other setup steps
+```bash
+npm run web
+npm run android
+npm run ios
+npm run lint
+npx tsc --noEmit
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## 当前已实现
 
-## Learn more
+- 无计划首页：引导创建计划、查看示例计划、阅读训练概念。
+- 创建计划 4 步：基础信息、命名训练日、添加动作、确认计划。
+- 今日页：按训练节奏显示训练日、休息日或减载日。
+- 计划页：编辑练/休节奏、循环安排、训练日和动作参数。
+- 训练页：逐组记录重量、次数、RPE，支持复制上次记录和休息计时。
+- 总结页：基于规则生成加重量、加次数、维持、降负荷、减载等建议。
+- 历史页：展示训练日历、本地训练记录和每次训练组明细。
+- 设置页：清除当前本地原型数据。
 
-To learn more about developing your project with Expo, look at the following resources:
+## 当前限制
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- 移动端可靠持久化尚未接入；状态层只做 `globalThis.localStorage` 的 best-effort 保存，在 Web 端可用，真机环境不能当作可靠存储。
+- 训练总结保存在 `src/state/workoutStore.ts` 的内存 `Map` 中，刷新或重启后总结页可能丢失。
+- 下次进阶建议尚未回写到下一次训练处方，训练页仍以动作模板中的 `startingWeight` 为基准。
+- 疼痛标记、恢复状态记录、漏练顺延和完整减载流程还没有用户入口。
+- 还没有账号、云同步、规则测试、页面流程测试和 EAS 发布配置。
 
-## Join the community
+## 项目结构
 
-Join our community of developers creating universal apps.
+```text
+src/app/                  Expo Router 页面
+src/components/lab-ui.tsx 通用界面组件
+src/data/mockTraining.ts  示例计划和 mock 数据
+src/domain/               排程和进阶规则
+src/state/                本地原型状态和训练总结缓存
+src/theme/                Performance Lab 视觉 token
+src/types/                训练计划、记录和建议类型
+docs/                     产品、页面流、技术方案和开发路线图
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## 关键文档
+
+- `docs/product-v0.md`：产品定位、功能边界和数据结构草案。
+- `docs/app-flow-v0.md`：页面流、禁止行为和 v0 优先级。
+- `docs/technical-plan-v0.md`：技术路线和后续 Supabase 目标架构。
+- `docs/mobile-app-feature-roadmap.md`：下一批功能开发顺序和验收标准。
+
+开发新功能前，先读 `docs/product-v0.md`、`docs/app-flow-v0.md`，再读 roadmap 中对应功能块。

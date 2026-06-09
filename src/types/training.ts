@@ -44,6 +44,7 @@ export type ExerciseTemplate = {
   targetRpe: number;
   restSeconds: number;
   startingWeight: number;
+  startingWeightLabel?: string;
   progressionEnabled: boolean;
   orderIndex: number;
 };

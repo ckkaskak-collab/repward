@@ -38,6 +38,7 @@ export function calculateProgression(
   const rpeReasonable = averageRpe <= exercise.targetRpe + 0.5;
   const rpeTooHigh = averageRpe >= exercise.targetRpe + 1 || completedSets.some((set) => set.rpe >= 9.5);
   const veryHighRpe = averageRpe >= exercise.targetRpe + 1.5 || completedSets.some((set) => set.rpe >= 10);
+  const usesCustomLoad = Boolean(exercise.startingWeightLabel?.trim());
   const currentStats = getLogStats(log);
   const previousStats = (context.previousLogs ?? []).map(getLogStats).filter((stats) => stats.completedSets > 0);
   const latestPrevious = previousStats[0];
@@ -57,6 +58,16 @@ export function calculateProgression(
 
   if (!exercise.progressionEnabled) {
     return buildSuggestion(exercise, 'maintain', highestWeight, `${exercise.repMin}-${exercise.repMax}`, '该动作未启用自动进阶，保持当前处方。');
+  }
+
+  if (allSetsAtTop && usesCustomLoad && rpeReasonable && !context.fatigueHigh && !currentDropped) {
+    return buildSuggestion(
+      exercise,
+      'add_reps',
+      highestWeight,
+      `${exercise.repMax + 1}+`,
+      '这个动作使用自定义负荷，先不按 kg 加重；所有工作组达标后，优先增加次数或提高动作难度。',
+    );
   }
 
   if (allSetsAtTop && rpeReasonable && !context.fatigueHigh && !currentDropped) {
@@ -158,4 +169,8 @@ export function getSuggestionLabel(type: SuggestionType) {
   };
 
   return labels[type];
+}
+
+export function getExerciseLoadLabel(exercise: ExerciseTemplate) {
+  return exercise.startingWeightLabel?.trim() || `${exercise.startingWeight}kg`;
 }

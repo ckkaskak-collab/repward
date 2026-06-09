@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
+import { getExerciseLoadLabel } from '@/domain/progression';
 import { getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
-import { useAppState, WorkoutHistoryRecord } from '@/state/appState';
+import { useAppState, WorkoutHistoryExercise, WorkoutHistoryRecord } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
 import { ExerciseLog, ExerciseTemplate, ProgressionContext, SetLog } from '@/types/training';
 import { createInitialExerciseLogs, saveWorkoutSummary } from '@/state/workoutStore';
@@ -23,6 +24,23 @@ export default function WorkoutScreen() {
     [activeProgram, day],
   );
   const [logs, setLogs] = useState<ExerciseLog[]>(() => createInitialExerciseLogs(exercises));
+  const [restTimers, setRestTimers] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!Object.values(restTimers).some((seconds) => seconds > 0)) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setRestTimers((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([exerciseId, seconds]) => [exerciseId, Math.max(0, seconds - 1)]),
+        ),
+      );
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [restTimers]);
 
   if (!activeProgram || !day) {
     return (
@@ -52,9 +70,41 @@ export default function WorkoutScreen() {
     );
   }
 
+  function copyPreviousSets(exerciseId: string, previousExercise: WorkoutHistoryExercise) {
+    setLogs((current) =>
+      current.map((log) =>
+        log.exerciseTemplateId === exerciseId
+          ? {
+              ...log,
+              sets: log.sets.map((set, index) => {
+                const previousSet = previousExercise.sets[index];
+                return previousSet
+                  ? {
+                      ...set,
+                      weight: previousSet.weight,
+                      reps: previousSet.reps,
+                      rpe: previousSet.rpe,
+                      completed: previousSet.completed,
+                    }
+                  : set;
+              }),
+            }
+          : log,
+      ),
+    );
+  }
+
+  function startRestTimer(exercise: ExerciseTemplate) {
+    setRestTimers((current) => ({
+      ...current,
+      [exercise.id]: exercise.restSeconds,
+    }));
+  }
+
   function completeWorkout() {
     const contextsByExerciseId = buildProgressionContexts(exercises, workoutHistory);
-    const summary = saveWorkoutSummary(sessionId, logs, exercises, getTodaySessionType(program.plan), contextsByExerciseId);
+    const sessionType = getTodaySessionType(program.plan);
+    const summary = saveWorkoutSummary(sessionId, logs, exercises, sessionType, contextsByExerciseId);
     addWorkoutHistory({
       dayName: trainingDay.name,
       completedExercises: logs.length,
@@ -65,7 +115,7 @@ export default function WorkoutScreen() {
         sets: log.sets,
       })),
     });
-    markCurrentWorkoutCompleted();
+    markCurrentWorkoutCompleted(sessionType);
     router.push('/workout/summary');
   }
 
@@ -82,18 +132,40 @@ export default function WorkoutScreen() {
 
       {exercises.map((exercise) => {
         const log = logs.find((item) => item.exerciseTemplateId === exercise.id);
+        const previousExercise = findPreviousHistoryExercise(exercise, workoutHistory);
+        const restRemaining = restTimers[exercise.id] ?? 0;
         return (
           <Panel key={exercise.id} style={styles.exercisePanel}>
             <View style={styles.exerciseHeader}>
               <View style={styles.exerciseTitleBlock}>
                 <Text style={styles.exerciseName}>{exercise.name}</Text>
                 <Text style={styles.exerciseMeta}>
-                  {exercise.targetSets} 组 · {exercise.repMin}-{exercise.repMax} 次 · 目标强度 {exercise.targetRpe}
+                  {exercise.targetSets} 组 · {exercise.repMin}-{exercise.repMax} 次 · 目标强度 {exercise.targetRpe} · 休息 {formatRest(exercise.restSeconds)}
                 </Text>
               </View>
-              <Badge tone="blue">建议 {exercise.startingWeight}kg</Badge>
+              <Badge tone="blue">建议 {getExerciseLoadLabel(exercise)}</Badge>
             </View>
-            <Text style={styles.lastLine}>上次暂无记录，使用你创建计划时填写的初始重量。</Text>
+            <Text style={styles.lastLine}>
+              {previousExercise
+                ? `上次：${formatSetSummary(previousExercise.sets)}`
+                : '上次暂无记录，使用你创建计划时填写的初始重量。'}
+            </Text>
+            <View style={styles.quickActions}>
+              <Pressable
+                disabled={!previousExercise}
+                onPress={() => previousExercise && copyPreviousSets(exercise.id, previousExercise)}
+                style={[styles.quickButton, !previousExercise && styles.quickButtonDisabled]}
+              >
+                <Text style={[styles.quickButtonText, !previousExercise && styles.quickButtonTextDisabled]}>
+                  复制上次
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => startRestTimer(exercise)} style={styles.quickButton}>
+                <Text style={styles.quickButtonText}>
+                  {restRemaining > 0 ? `休息 ${formatTimer(restRemaining)}` : `休息 ${formatRest(exercise.restSeconds)}`}
+                </Text>
+              </Pressable>
+            </View>
             <View style={styles.tableShell}>
               <View style={styles.setHeader}>
                 <Text style={[styles.setHeaderText, styles.setIndexColumn]}>组</Text>
@@ -146,6 +218,31 @@ function buildProgressionContexts(
   );
 }
 
+function findPreviousHistoryExercise(exercise: ExerciseTemplate, workoutHistory: WorkoutHistoryRecord[]) {
+  return workoutHistory
+    .flatMap((record) => record.exercises ?? [])
+    .find((historyExercise) => historyExercise.exerciseId === exercise.id || historyExercise.exerciseName === exercise.name);
+}
+
+function formatSetSummary(sets: SetLog[]) {
+  return sets.map((set) => `${set.weight}kg x ${set.reps} @${set.rpe}`).join(' / ');
+}
+
+function formatRest(seconds: number) {
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const restSeconds = seconds % 60;
+  return restSeconds === 0 ? `${minutes}min` : `${minutes}:${String(restSeconds).padStart(2, '0')}`;
+}
+
+function formatTimer(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  const restSeconds = seconds % 60;
+  return `${minutes}:${String(restSeconds).padStart(2, '0')}`;
+}
+
 function SetInput({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   return (
     <TextInput
@@ -189,6 +286,32 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     fontWeight: '700',
+  },
+  quickActions: {
+    flexDirection: 'row',
+    gap: labSpacing.sm,
+  },
+  quickButton: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: labSpacing.sm,
+  },
+  quickButtonDisabled: {
+    opacity: 0.48,
+  },
+  quickButtonText: {
+    color: labColors.text,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  quickButtonTextDisabled: {
+    color: labColors.muted,
   },
   tableShell: {
     gap: 6,

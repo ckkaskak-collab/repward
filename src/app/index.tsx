@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ActionButton, Badge, DataRow, LabScreen, Metric, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
+import { getExerciseLoadLabel } from '@/domain/progression';
 import { getNextTrainingPreview, getPlanRhythmLabel, getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
@@ -58,7 +59,7 @@ export default function HomeScreen() {
         </View>
         {isCompleted ? (
           <View style={styles.completedButton}>
-            <Text style={styles.completedButtonText}>已完成</Text>
+            <Text style={styles.completedButtonText}>牛逼</Text>
           </View>
         ) : (
           <ActionButton label={sessionType === 'rest' ? '仍然训练' : '开始训练'} href="/workout/current" />
@@ -71,7 +72,7 @@ export default function HomeScreen() {
           <DataRow
             key={exercise.id}
             label={exercise.name}
-            value={`${exercise.targetSets} 组 · ${exercise.repMin}-${exercise.repMax} 次 · ${exercise.startingWeight}kg`}
+            value={`${exercise.targetSets} 组 · ${exercise.repMin}-${exercise.repMax} 次 · ${getExerciseLoadLabel(exercise)}`}
           />
         )) : <DataRow label="动作" value="还没有动作，请到计划页补充" />}
       </Panel>
