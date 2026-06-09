@@ -12,7 +12,7 @@ import { createInitialExerciseLogs, saveWorkoutSummary } from '@/state/workoutSt
 
 export default function WorkoutScreen() {
 
-  const { activeProgram, workoutHistory, addWorkoutHistory, markCurrentWorkoutCompleted } = useAppState();
+  const { activeProgram, workoutHistory, addWorkoutHistory, markCurrentWorkoutCompleted, updateExercise } = useAppState();
   const day = activeProgram ? getTrainingDayForRollingIndex(activeProgram.plan, activeProgram.trainingDays) : null;
   const exercises = useMemo(
     () =>
@@ -118,6 +118,18 @@ export default function WorkoutScreen() {
       })),
       summary,
     });
+
+    // 将最新的进阶建议回写更新到对应的动作模板上
+    summary.suggestions.forEach((suggestion) => {
+      updateExercise(suggestion.exerciseTemplateId, {
+        startingWeight: suggestion.nextWeight,
+        lastSuggestedWeight: suggestion.nextWeight,
+        lastSuggestedRepTarget: suggestion.nextRepTarget,
+        lastSuggestionType: suggestion.suggestionType,
+        lastSuggestionReason: suggestion.reason,
+      });
+    });
+
     markCurrentWorkoutCompleted(sessionType);
     router.push(`/workout/${historyId}/summary`);
   }

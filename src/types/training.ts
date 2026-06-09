@@ -47,6 +47,10 @@ export type ExerciseTemplate = {
   startingWeightLabel?: string;
   progressionEnabled: boolean;
   orderIndex: number;
+  lastSuggestedWeight?: number;
+  lastSuggestedRepTarget?: string;
+  lastSuggestionType?: SuggestionType;
+  lastSuggestionReason?: string;
 };
 
 export type WorkoutSession = {
