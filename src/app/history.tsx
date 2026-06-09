@@ -6,8 +6,8 @@ import { useAppState, WorkoutHistoryRecord } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
 
 export default function HistoryScreen() {
-  const { activeProgram, workoutHistory, deleteWorkoutHistory } = useAppState();
-  const today = new Date();
+  const { activeProgram, workoutHistory, deleteWorkoutHistory, getTodayDate } = useAppState();
+  const today = getTodayDate();
   const calendarWeeks = buildMonthCalendar(today);
   const trainedDateKeys = new Set(workoutHistory.map((record) => getHistoryDateKey(record, today.getFullYear())).filter(Boolean));
   const todayKey = getDateKey(today);

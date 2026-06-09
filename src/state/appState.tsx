@@ -1,4 +1,4 @@
-import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -78,12 +78,15 @@ type AppStateValue = {
   markCurrentWorkoutCompleted: (sessionType: SessionType) => void;
   advancePlan: () => void;
   clearProgram: () => void;
+  dateOffset: number;
+  getTodayDate: () => Date;
 };
 
 const AppStateContext = createContext<AppStateValue | null>(null);
 const ACTIVE_PROGRAM_STORAGE_KEY = 'fitness-app.active-program.v0';
 const DRAFT_STORAGE_KEY = 'fitness-app.onboarding-draft.v0';
 const WORKOUT_HISTORY_STORAGE_KEY = 'fitness-app.workout-history.v0';
+const DATE_OFFSET_STORAGE_KEY = 'fitness-app.date-offset.v0';
 
 const defaultExercise: DraftExercise = {
   name: '',
@@ -119,19 +122,24 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(null);
   const [draft, setDraft] = useState<OnboardingDraft>(createInitialDraft());
   const [workoutHistory, setWorkoutHistory] = useState<WorkoutHistoryRecord[]>([]);
+  const [dateOffset, setDateOffset] = useState<number>(0);
 
   useEffect(() => {
     async function loadStoredData() {
       try {
-        const [activeProgramRaw, draftRaw, workoutHistoryRaw] = await Promise.all([
+        const [activeProgramRaw, draftRaw, workoutHistoryRaw, dateOffsetRaw] = await Promise.all([
           AsyncStorage.getItem(ACTIVE_PROGRAM_STORAGE_KEY),
           AsyncStorage.getItem(DRAFT_STORAGE_KEY),
           AsyncStorage.getItem(WORKOUT_HISTORY_STORAGE_KEY),
+          AsyncStorage.getItem(DATE_OFFSET_STORAGE_KEY),
         ]);
+
+        const parsedOffset = dateOffsetRaw ? (Number(dateOffsetRaw) || 0) : 0;
+        setDateOffset(parsedOffset);
 
         if (activeProgramRaw) {
           const parsedActiveProgram = JSON.parse(activeProgramRaw) as ActiveProgram;
-          setActiveProgram(advanceCompletedProgramIfNewDay(parsedActiveProgram, new Date()));
+          setActiveProgram(advanceCompletedProgramIfNewDay(parsedActiveProgram, getTodayDateWithOffset(parsedOffset)));
         }
 
         if (draftRaw) {
@@ -181,7 +189,15 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     });
   }, [workoutHistory, isLoaded]);
 
-  function createProgramFromInput(input: CreatePlanInput) {
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    AsyncStorage.setItem(DATE_OFFSET_STORAGE_KEY, String(dateOffset)).catch((err) => {
+      console.error('Failed to save date offset', err);
+    });
+  }, [dateOffset, isLoaded]);
+
+  const createProgramFromInput = useCallback((input: CreatePlanInput) => {
     const planId = `plan-${Date.now()}`;
     const plan: TrainingPlan = {
       id: planId,
@@ -228,8 +244,8 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         }));
     });
 
-    setActiveProgram({ plan, trainingDays, exercises, startedDateKey: getDateKey(new Date()) });
-  }
+    setActiveProgram({ plan, trainingDays, exercises, startedDateKey: getDateKey(getTodayDateWithOffset(dateOffset)) });
+  }, [dateOffset]);
 
   const value = useMemo<AppStateValue>(
     () => ({
@@ -380,7 +396,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         createProgramFromInput(draft);
       },
       addWorkoutHistory(record) {
-        const today = new Date();
+        const today = getTodayDateWithOffset(dateOffset);
         const recordId = record.id || `history-${Date.now()}`;
         setWorkoutHistory((current) => [
           {
@@ -405,22 +421,28 @@ export function AppStateProvider({ children }: PropsWithChildren) {
             ? {
                 ...current,
                 completedDayIndex: current.plan.currentDayIndex,
-                completedAt: new Date().toISOString(),
+                completedAt: getTodayDateWithOffset(dateOffset).toISOString(),
                 completedSessionType: sessionType,
               }
             : current,
         );
       },
       advancePlan() {
+        setDateOffset((prev) => prev + 1);
         setActiveProgram((current) => (current ? advanceProgram(current) : current));
       },
       clearProgram() {
         setActiveProgram(null);
         setWorkoutHistory([]);
         setDraft(createInitialDraft());
+        setDateOffset(0);
+      },
+      dateOffset,
+      getTodayDate() {
+        return getTodayDateWithOffset(dateOffset);
       },
     }),
-    [activeProgram, draft, workoutHistory],
+    [activeProgram, draft, workoutHistory, dateOffset, createProgramFromInput],
   );
 
   if (!isLoaded) {
@@ -432,6 +454,14 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   }
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
+}
+
+function getTodayDateWithOffset(offset: number) {
+  const d = new Date();
+  if (offset !== 0) {
+    d.setDate(d.getDate() + offset);
+  }
+  return d;
 }
 
 function getDateKey(date: Date) {
