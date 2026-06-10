@@ -3,19 +3,30 @@ import { ExerciseLog, ExerciseTemplate, ProgressionContext, SessionType, Workout
 
 const summaries = new Map<string, WorkoutSummary>();
 
-export function createInitialExerciseLogs(exercises: ExerciseTemplate[]): ExerciseLog[] {
+export function createInitialExerciseLogs(exercises: ExerciseTemplate[], sessionType: SessionType = 'training'): ExerciseLog[] {
+  const isDeload = sessionType === 'deload';
   return exercises
     .sort((a, b) => a.orderIndex - b.orderIndex)
-    .map((exercise) => ({
-      exerciseTemplateId: exercise.id,
-      sets: Array.from({ length: exercise.targetSets }, (_, index) => ({
-        setIndex: index + 1,
-        weight: exercise.startingWeight,
-        reps: exercise.repMin,
-        rpe: exercise.targetRpe,
-        completed: true,
-      })),
-    }));
+    .map((exercise) => {
+      const targetSets = isDeload
+        ? Math.max(1, Math.ceil(exercise.targetSets * 0.6))
+        : exercise.targetSets;
+      const weight = isDeload
+        ? Math.round(exercise.startingWeight * 0.85 * 2) / 2
+        : exercise.startingWeight;
+      const rpe = isDeload ? 6 : exercise.targetRpe;
+
+      return {
+        exerciseTemplateId: exercise.id,
+        sets: Array.from({ length: targetSets }, (_, index) => ({
+          setIndex: index + 1,
+          weight,
+          reps: exercise.repMin,
+          rpe,
+          completed: true,
+        })),
+      };
+    });
 }
 
 export function saveWorkoutSummary(

@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
@@ -8,9 +9,38 @@ import { labColors, labRadius, labSpacing } from '@/theme/lab';
 export default function HistoryScreen() {
   const { activeProgram, workoutHistory, deleteWorkoutHistory, getTodayDate } = useAppState();
   const today = getTodayDate();
-  const calendarWeeks = buildMonthCalendar(today);
-  const trainedDateKeys = new Set(workoutHistory.map((record) => getHistoryDateKey(record, today.getFullYear())).filter(Boolean));
   const todayKey = getDateKey(today);
+
+  const [currentMonth, setCurrentMonth] = useState(() => getTodayDate());
+  const [touchStartX, setTouchStartX] = useState(0);
+
+  const showPrevMonth = () => {
+    setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  };
+
+  const showNextMonth = () => {
+    setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  };
+
+  const backToToday = () => {
+    setCurrentMonth(getTodayDate());
+  };
+
+  const handleTouchStart = (e: any) => {
+    setTouchStartX(e.nativeEvent.pageX);
+  };
+
+  const handleTouchEnd = (e: any) => {
+    const diff = e.nativeEvent.pageX - touchStartX;
+    if (diff > 60) {
+      showPrevMonth();
+    } else if (diff < -60) {
+      showNextMonth();
+    }
+  };
+
+  const calendarWeeks = buildMonthCalendar(currentMonth);
+  const trainedDateKeys = new Set(workoutHistory.map((record) => getHistoryDateKey(record, currentMonth.getFullYear())).filter(Boolean));
 
   if (!activeProgram) {
     return (
@@ -24,57 +54,84 @@ export default function HistoryScreen() {
       </LabScreen>
     );
   }
-  const programStartedKey = getProgramStartedKey(activeProgram.startedDateKey, workoutHistory, todayKey, today.getFullYear());
+  const programStartedKey = getProgramStartedKey(activeProgram.startedDateKey, workoutHistory, todayKey, currentMonth.getFullYear());
+
+  const showTodayBtn =
+    currentMonth.getMonth() !== today.getMonth() ||
+    currentMonth.getFullYear() !== today.getFullYear();
 
   return (
     <LabScreen>
       <TopBar label="训练记录" title="训练日历" action={<ActionButton label="首页" href="/" tone="ghost" />} />
 
       <Panel accent>
-        <SectionTitle>{today.getFullYear()} 年 {today.getMonth() + 1} 月</SectionTitle>
-        <View style={styles.weekRow}>
-          {['日', '一', '二', '三', '四', '五', '六'].map((weekday) => (
-            <Text key={weekday} style={styles.weekText}>{weekday}</Text>
-          ))}
-        </View>
-        <View style={styles.calendarGrid}>
-          {calendarWeeks.map((week, weekIndex) => (
-            <View key={`week-${weekIndex}`} style={styles.calendarWeek}>
-              {week.map((item, dayIndex) => {
-                if (!item) {
-                  return <View key={`empty-${weekIndex}-${dayIndex}`} style={styles.dayCellPlaceholder} />;
-                }
+        <View
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          style={{ gap: labSpacing.md, width: '100%' }}
+        >
+          <View style={styles.calendarHeader}>
+            <Pressable onPress={showPrevMonth} style={styles.headerArrow}>
+              <Text style={styles.arrowText}>◀</Text>
+            </Pressable>
+            <Text style={styles.calendarTitle}>
+              {currentMonth.getFullYear()} 年 {currentMonth.getMonth() + 1} 月
+            </Text>
+            <Pressable onPress={showNextMonth} style={styles.headerArrow}>
+              <Text style={styles.arrowText}>▶</Text>
+            </Pressable>
+          </View>
 
-                const key = getDateKey(item);
-                const trained = trainedDateKeys.has(key);
-                const beforeStart = key < programStartedKey;
-                const past = key < todayKey;
-                const status = beforeStart ? '无' : trained ? '练' : past ? '休' : key === todayKey ? '今' : '';
-                const toneStyle = trained
-                  ? styles.dayCellTrain
-                  : beforeStart
-                    ? styles.dayCellNone
-                    : past
-                      ? styles.dayCellRest
-                      : key === todayKey
-                        ? styles.dayCellToday
-                        : null;
-                const firstRecord = workoutHistory.find((record) => getHistoryDateKey(record, today.getFullYear()) === key);
+          {showTodayBtn ? (
+            <Pressable onPress={backToToday} style={styles.todayResetBtn}>
+              <Text style={styles.todayResetText}>回到本月</Text>
+            </Pressable>
+          ) : null}
 
-                return (
-                  <Pressable
-                    key={key}
-                    disabled={!firstRecord}
-                    onPress={() => firstRecord && router.push(`/history/${firstRecord.id}`)}
-                    style={[styles.dayCell, toneStyle]}
-                  >
-                    <Text style={[styles.dayNumber, beforeStart && styles.dayNumberMuted]}>{item.getDate()}</Text>
-                    {status ? <Text style={[styles.dayStatus, trained && styles.dayStatusTrain]}>{status}</Text> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
+          <View style={styles.weekRow}>
+            {['日', '一', '二', '三', '四', '五', '六'].map((weekday) => (
+              <Text key={weekday} style={styles.weekText}>{weekday}</Text>
+            ))}
+          </View>
+          <View style={styles.calendarGrid}>
+            {calendarWeeks.map((week, weekIndex) => (
+              <View key={`week-${weekIndex}`} style={styles.calendarWeek}>
+                {week.map((item, dayIndex) => {
+                  if (!item) {
+                    return <View key={`empty-${weekIndex}-${dayIndex}`} style={styles.dayCellPlaceholder} />;
+                  }
+
+                  const key = getDateKey(item);
+                  const trained = trainedDateKeys.has(key);
+                  const beforeStart = key < programStartedKey;
+                  const past = key < todayKey;
+                  const status = beforeStart ? '无' : trained ? '练' : past ? '休' : key === todayKey ? '今' : '';
+                  const toneStyle = trained
+                    ? styles.dayCellTrain
+                    : beforeStart
+                      ? styles.dayCellNone
+                      : past
+                        ? styles.dayCellRest
+                        : key === todayKey
+                          ? styles.dayCellToday
+                          : null;
+                  const firstRecord = workoutHistory.find((record) => getHistoryDateKey(record, today.getFullYear()) === key);
+
+                  return (
+                    <Pressable
+                      key={key}
+                      disabled={!firstRecord}
+                      onPress={() => firstRecord && router.push(`/history/${firstRecord.id}`)}
+                      style={[styles.dayCell, toneStyle]}
+                    >
+                      <Text style={[styles.dayNumber, beforeStart && styles.dayNumberMuted]}>{item.getDate()}</Text>
+                      {status ? <Text style={[styles.dayStatus, trained && styles.dayStatusTrain]}>{status}</Text> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
         </View>
       </Panel>
 
@@ -153,6 +210,10 @@ function getHistoryDateKey(record: WorkoutHistoryRecord, fallbackYear: number) {
 }
 
 function getProgramStartedKey(startedDateKey: string | undefined, workoutHistory: WorkoutHistoryRecord[], todayKey: string, fallbackYear: number) {
+  if (workoutHistory.length === 0) {
+    return todayKey;
+  }
+
   if (startedDateKey) {
     return startedDateKey;
   }
@@ -277,5 +338,49 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '900',
     textAlign: 'right',
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingVertical: 2,
+  },
+  calendarTitle: {
+    color: labColors.soft,
+    fontSize: 16,
+    fontWeight: '900',
+    textAlign: 'center',
+  },
+  headerArrow: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 18,
+    backgroundColor: labColors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: labColors.border,
+  },
+  arrowText: {
+    color: labColors.greenDeep,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  todayResetBtn: {
+    alignSelf: 'center',
+    backgroundColor: 'rgba(35, 124, 145, 0.08)',
+    borderColor: 'rgba(35, 124, 145, 0.32)',
+    borderWidth: 1,
+    borderRadius: labRadius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: -4,
+    marginBottom: 6,
+  },
+  todayResetText: {
+    color: labColors.blue,
+    fontSize: 11,
+    fontWeight: '900',
   },
 });

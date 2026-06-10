@@ -32,14 +32,22 @@ export default function HomeScreen() {
   const todayTemplate = getTrainingDayForRollingIndex(plan, trainingDays);
   const nextTemplate = getNextTrainingPreview(plan, trainingDays);
   const todayExercises = exercises.filter((exercise) => exercise.trainingDayTemplateId === todayTemplate.id);
-  const totalTargetSets = todayExercises.reduce((sum, exercise) => sum + exercise.targetSets, 0);
   const isCompleted = activeProgram.completedDayIndex === plan.currentDayIndex;
-  const statusLabel = isCompleted ? '已完成' : sessionType === 'training' ? '训练日' : sessionType === 'deload' ? '减载日' : '休息日';
-  const statusTone = isCompleted ? 'green' : sessionType === 'training' ? 'green' : sessionType === 'deload' ? 'amber' : 'blue';
-  const todayTitle = sessionType === 'rest' ? '恢复日' : todayTemplate.name;
+
+  const isDeload = sessionType === 'deload';
+  const displaySets = (exercise: typeof exercises[0]) => isDeload
+    ? Math.max(1, Math.ceil(exercise.targetSets * 0.6))
+    : exercise.targetSets;
+
+  const totalTargetSets = todayExercises.reduce((sum, exercise) => sum + displaySets(exercise), 0);
+  const statusLabel = isCompleted ? '已完成' : sessionType === 'training' ? '训练日' : isDeload ? '减载日' : '休息日';
+  const statusTone = isCompleted ? 'green' : sessionType === 'training' ? 'green' : isDeload ? 'amber' : 'blue';
+  const todayTitle = sessionType === 'rest' ? '恢复日' : isDeload ? `${todayTemplate.name} (减载)` : todayTemplate.name;
   const todayCopy =
     sessionType === 'rest'
       ? `按当前节奏休息，下一练是 ${todayTemplate.name}`
+      : isDeload
+      ? `${todayExercises.length} 个动作 · ${totalTargetSets} 个减载工作组 (容量降低)`
       : `${todayExercises.length} 个动作 · ${totalTargetSets} 个目标组`;
   return (
     <LabScreen>
@@ -68,13 +76,19 @@ export default function HomeScreen() {
 
       <Panel>
         <SectionTitle>今日动作</SectionTitle>
-        {todayExercises.length > 0 ? todayExercises.map((exercise) => (
-          <DataRow
-            key={exercise.id}
-            label={exercise.name}
-            value={`${exercise.targetSets} 组 · ${exercise.repMin}-${exercise.repMax} 次 · ${getExerciseLoadLabel(exercise)}`}
-          />
-        )) : <DataRow label="动作" value="还没有动作，请到计划页补充" />}
+        {todayExercises.length > 0 ? todayExercises.map((exercise) => {
+          const exerciseSets = displaySets(exercise);
+          const displayWeightLabel = isDeload
+            ? `${Math.round(exercise.startingWeight * 0.85 * 2) / 2}kg (减载)`
+            : getExerciseLoadLabel(exercise);
+          return (
+            <DataRow
+              key={exercise.id}
+              label={exercise.name}
+              value={`${exerciseSets} 组 · ${exercise.repMin}-${exercise.repMax} 次 · ${displayWeightLabel}`}
+            />
+          );
+        }) : <DataRow label="动作" value="还没有动作，请到计划页补充" />}
       </Panel>
 
       <Panel>

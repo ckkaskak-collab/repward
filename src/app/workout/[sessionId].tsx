@@ -23,7 +23,8 @@ export default function WorkoutScreen() {
         : [],
     [activeProgram, day],
   );
-  const [logs, setLogs] = useState<ExerciseLog[]>(() => createInitialExerciseLogs(exercises));
+  const sessionType = activeProgram ? getTodaySessionType(activeProgram.plan) : 'training';
+  const [logs, setLogs] = useState<ExerciseLog[]>(() => createInitialExerciseLogs(exercises, sessionType));
   const [restTimers, setRestTimers] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -135,13 +136,20 @@ export default function WorkoutScreen() {
 
     // 将最新的进阶建议回写更新到对应的动作模板上
     summary.suggestions.forEach((suggestion) => {
-      updateExercise(suggestion.exerciseTemplateId, {
-        startingWeight: suggestion.nextWeight,
+      const isDeloadSuggestion = suggestion.suggestionType === 'deload';
+      const updateData: Partial<ExerciseTemplate> = {
         lastSuggestedWeight: suggestion.nextWeight,
         lastSuggestedRepTarget: suggestion.nextRepTarget,
         lastSuggestionType: suggestion.suggestionType,
         lastSuggestionReason: suggestion.reason,
-      });
+      };
+
+      // 只有在非减载建议时，才更新 startingWeight，防止减载周的下调重量污染下一次正常训练的重量处方
+      if (!isDeloadSuggestion) {
+        updateData.startingWeight = suggestion.nextWeight;
+      }
+
+      updateExercise(suggestion.exerciseTemplateId, updateData);
     });
 
     markCurrentWorkoutCompleted(sessionType);
@@ -164,16 +172,24 @@ export default function WorkoutScreen() {
         const previousExercise = findPreviousHistoryExercise(exercise, workoutHistory);
         const restRemaining = restTimers[exercise.id] ?? 0;
         const isPain = log?.pain ?? false;
+
+        const isDeload = sessionType === 'deload';
+        const displaySets = isDeload ? Math.max(1, Math.ceil(exercise.targetSets * 0.6)) : exercise.targetSets;
+        const displayWeight = isDeload ? Math.round(exercise.startingWeight * 0.85 * 2) / 2 : exercise.startingWeight;
+        const displayRpe = isDeload ? 6 : exercise.targetRpe;
+
         return (
           <Panel key={exercise.id} style={styles.exercisePanel}>
             <View style={styles.exerciseHeader}>
               <View style={styles.exerciseTitleBlock}>
                 <Text style={styles.exerciseName}>{exercise.name}</Text>
                 <Text style={styles.exerciseMeta}>
-                  {exercise.targetSets} 组 · {exercise.repMin}-{exercise.repMax} 次 · 目标强度 {exercise.targetRpe} · 休息 {formatRest(exercise.restSeconds)}
+                  {displaySets} 组 · {exercise.repMin}-{exercise.repMax} 次 · 目标强度 RPE {displayRpe} · 休息 {formatRest(exercise.restSeconds)}
                 </Text>
               </View>
-              <Badge tone="blue">建议 {getExerciseLoadLabel(exercise)}</Badge>
+              <Badge tone={isDeload ? 'amber' : 'blue'}>
+                {isDeload ? `减载建议 ${displayWeight}kg` : `建议 ${getExerciseLoadLabel(exercise)}`}
+              </Badge>
             </View>
             <Text style={styles.lastLine}>
               {previousExercise

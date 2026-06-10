@@ -26,6 +26,7 @@ export default function PlanScreen() {
 
   const { plan, trainingDays, exercises } = activeProgram;
   const rhythm = getRhythmParts(plan);
+  const isFixedDeloadWeek = plan.deloadIntervalWeeks > 0 && plan.currentWeek % (plan.deloadIntervalWeeks + 1) === 0;
 
   return (
     <LabScreen>
@@ -66,6 +67,39 @@ export default function PlanScreen() {
             }}
           />
         </View>
+      </Panel>
+
+      <Panel>
+        <SectionTitle>减载管理</SectionTitle>
+        {isFixedDeloadWeek ? (
+          <View style={styles.deloadStatus}>
+            <Text style={styles.deloadStatusText}>
+              当前处于计划减载周 (第 {plan.currentWeek} 周)。本周结束后将自动恢复正常训练。
+            </Text>
+          </View>
+        ) : plan.status === 'deload' ? (
+          <View style={styles.deloadStatus}>
+            <Text style={[styles.deloadStatusText, { color: labColors.amber }]}>
+              ⚠️ 当前处于手动减载状态。所有训练将调整为减载模式。
+            </Text>
+            <ActionButton
+              label="结束手动减载"
+              onPress={() => updatePlan({ status: 'active' })}
+              tone="blue"
+            />
+          </View>
+        ) : (
+          <View style={styles.deloadStatus}>
+            <Text style={styles.deloadStatusText}>
+              当前处于正常训练状态。你可以手动开启减载，或者等待固定减载周。
+            </Text>
+            <ActionButton
+              label="开启手动减载"
+              onPress={() => updatePlan({ status: 'deload' })}
+              tone="ghost"
+            />
+          </View>
+        )}
       </Panel>
 
       <Panel>
@@ -191,6 +225,15 @@ const styles = StyleSheet.create({
   },
   menuItemTextActive: {
     color: labColors.green,
+  },
+  deloadStatus: {
+    gap: labSpacing.sm,
+  },
+  deloadStatusText: {
+    color: labColors.soft,
+    fontSize: 14,
+    lineHeight: 21,
+    fontWeight: '700',
   },
 });
 

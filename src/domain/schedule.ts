@@ -25,14 +25,18 @@ export function getRhythmParts(plan: TrainingPlan) {
 }
 
 export function getTodaySessionType(plan: TrainingPlan): SessionType {
+  const { trainDays, restDays } = getRhythmParts(plan);
+  const rhythmDay = (plan.currentDayIndex - 1) % (trainDays + restDays);
+
+  if (rhythmDay >= trainDays) {
+    return 'rest';
+  }
+
   if (plan.status === 'deload' || (plan.deloadIntervalWeeks > 0 && plan.currentWeek % (plan.deloadIntervalWeeks + 1) === 0)) {
     return 'deload';
   }
 
-  const { trainDays, restDays } = getRhythmParts(plan);
-  const rhythmDay = (plan.currentDayIndex - 1) % (trainDays + restDays);
-
-  return rhythmDay >= trainDays ? 'rest' : 'training';
+  return 'training';
 }
 
 export function getTrainingDayForRollingIndex(
