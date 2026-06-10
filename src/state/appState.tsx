@@ -14,6 +14,7 @@ export type ActiveProgram = {
   completedDayIndex?: number;
   completedAt?: string;
   completedSessionType?: SessionType;
+  lastCheckedDateKey?: string;
 };
 
 export type WorkoutHistoryRecord = {
@@ -196,6 +197,24 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     AsyncStorage.setItem(DATE_OFFSET_STORAGE_KEY, String(dateOffset)).catch((err) => {
       console.error('Failed to save date offset', err);
     });
+  }, [dateOffset, isLoaded]);
+
+  useEffect(() => {
+    if (!isLoaded || !activeProgram) return;
+
+    const today = getTodayDateWithOffset(dateOffset);
+    const updated = advanceCompletedProgramIfNewDay(activeProgram, today);
+
+    if (
+      updated &&
+      (updated.plan.currentDayIndex !== activeProgram.plan.currentDayIndex ||
+        updated.lastCheckedDateKey !== activeProgram.lastCheckedDateKey ||
+        updated.completedDayIndex !== activeProgram.completedDayIndex)
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setActiveProgram(updated);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateOffset, isLoaded]);
 
   const createProgramFromInput = useCallback((input: CreatePlanInput) => {
@@ -430,7 +449,6 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       },
       advancePlan() {
         setDateOffset((prev) => prev + 1);
-        setActiveProgram((current) => (current ? advanceProgram(current) : current));
       },
       clearProgram() {
         setActiveProgram(null);
@@ -472,45 +490,85 @@ function getDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function advanceCompletedProgramIfNewDay(program: ActiveProgram | null, today: Date) {
-  if (!program?.completedAt || program.completedDayIndex === undefined) {
-    return program;
+function advanceCompletedProgramIfNewDay(program: ActiveProgram | null, today: Date): ActiveProgram | null {
+  if (!program) return null;
+
+  const todayKey = getDateKey(today);
+  const lastCheckedKey = program.lastCheckedDateKey || program.startedDateKey || todayKey;
+
+  if (lastCheckedKey >= todayKey) {
+    return {
+      ...program,
+      lastCheckedDateKey: todayKey,
+    };
   }
 
-  const completedDateKey = getDateKey(new Date(program.completedAt));
-  const todayDateKey = getDateKey(today);
+  let tempProgram = { ...program };
+  const cursorDate = new Date(lastCheckedKey);
 
-  return completedDateKey < todayDateKey ? advanceProgram(program) : program;
+  // 增量流逝每一天直到与今天对齐
+  while (getDateKey(cursorDate) < todayKey) {
+    const plan = tempProgram.plan;
+    const sessionType = getTodaySessionType(plan);
+    const wasCompleted = tempProgram.completedDayIndex === plan.currentDayIndex;
+
+    let shouldAdvance = false;
+
+    if (sessionType === 'rest') {
+      if (!wasCompleted) {
+        // 休息日没去加练（正常歇） -> 计划往后推 1 天
+        shouldAdvance = true;
+      } else {
+        // 休息日去加练了 -> 计划不推进，相当于在明天自动补偿一个休息日
+        shouldAdvance = false;
+      }
+    } else {
+      // 训练日或减载日
+      if (wasCompleted) {
+        // 训练日练完了 -> 计划往前推 1 天
+        shouldAdvance = true;
+      } else {
+        // 训练日没练（漏练） -> 顺延，计划不前进，明天依然显示原训练动作
+        shouldAdvance = false;
+      }
+    }
+
+    if (shouldAdvance) {
+      tempProgram = advanceProgram(tempProgram);
+    } else {
+      // 如果没有前进，同样清空完成标记，以支持新一天的记录与解锁
+      tempProgram = {
+        ...tempProgram,
+        completedDayIndex: undefined,
+        completedAt: undefined,
+        completedSessionType: undefined,
+      };
+    }
+
+    cursorDate.setDate(cursorDate.getDate() + 1);
+  }
+
+  return {
+    ...tempProgram,
+    lastCheckedDateKey: todayKey,
+  };
 }
 
 function advanceProgram(current: ActiveProgram): ActiveProgram {
   const currentDay = getTrainingDayForRollingIndex(current.plan, current.trainingDays);
   const isLastTrainingDay = currentDay.orderIndex === current.trainingDays.length - 1;
-  const completedSessionType = current.completedSessionType ?? getTodaySessionType(current.plan);
-  const nextDayIndex =
-    completedSessionType === 'rest'
-      ? getDayIndexAfterForcedRestWorkout(current.plan)
-      : current.plan.currentDayIndex + 1;
 
   return {
     ...current,
     plan: {
       ...current.plan,
-      currentDayIndex: nextDayIndex,
+      currentDayIndex: current.plan.currentDayIndex + 1,
       currentWeek: isLastTrainingDay ? current.plan.currentWeek + 1 : current.plan.currentWeek,
     },
     completedDayIndex: undefined,
     completedAt: undefined,
     completedSessionType: undefined,
   };
-}
-
-function getDayIndexAfterForcedRestWorkout(plan: TrainingPlan) {
-  let cursor = plan.currentDayIndex + 1;
-  while (getTodaySessionType({ ...plan, currentDayIndex: cursor }) === 'rest') {
-    cursor += 1;
-  }
-  return cursor + 1;
 }
 
 export function useAppState() {
