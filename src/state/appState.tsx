@@ -31,6 +31,7 @@ export type WorkoutHistoryExercise = {
   exerciseId?: string;
   exerciseName: string;
   sets: SetLog[];
+  pain?: boolean;
 };
 
 export type CreatePlanInput = {

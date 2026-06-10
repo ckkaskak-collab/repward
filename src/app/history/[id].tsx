@@ -82,7 +82,10 @@ function HistoryExerciseCard({
     <Panel style={styles.exercisePanel}>
       <View style={styles.exerciseHeader}>
         <View style={styles.exerciseTitleBlock}>
-          <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
+            {exercise.pain ? <Badge tone="red">⚠️ 疼痛标记</Badge> : null}
+          </View>
           <Text style={styles.exerciseMeta}>{exercise.sets.length} 组完成</Text>
         </View>
         <Badge tone="blue">{Math.round(volume)}kg</Badge>

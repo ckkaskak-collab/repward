@@ -94,6 +94,19 @@ export default function WorkoutScreen() {
     );
   }
 
+  function togglePain(exerciseId: string) {
+    setLogs((current) =>
+      current.map((log) =>
+        log.exerciseTemplateId === exerciseId
+          ? {
+              ...log,
+              pain: !log.pain,
+            }
+          : log,
+      ),
+    );
+  }
+
   function startRestTimer(exercise: ExerciseTemplate) {
     setRestTimers((current) => ({
       ...current,
@@ -115,6 +128,7 @@ export default function WorkoutScreen() {
         exerciseId: log.exerciseTemplateId,
         exerciseName: exercises.find((exercise) => exercise.id === log.exerciseTemplateId)?.name ?? '未命名动作',
         sets: log.sets,
+        pain: log.pain,
       })),
       summary,
     });
@@ -149,6 +163,7 @@ export default function WorkoutScreen() {
         const log = logs.find((item) => item.exerciseTemplateId === exercise.id);
         const previousExercise = findPreviousHistoryExercise(exercise, workoutHistory);
         const restRemaining = restTimers[exercise.id] ?? 0;
+        const isPain = log?.pain ?? false;
         return (
           <Panel key={exercise.id} style={styles.exercisePanel}>
             <View style={styles.exerciseHeader}>
@@ -178,6 +193,14 @@ export default function WorkoutScreen() {
               <Pressable onPress={() => startRestTimer(exercise)} style={styles.quickButton}>
                 <Text style={styles.quickButtonText}>
                   {restRemaining > 0 ? `休息 ${formatTimer(restRemaining)}` : `休息 ${formatRest(exercise.restSeconds)}`}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => togglePain(exercise.id)}
+                style={[styles.quickButton, isPain && styles.painActiveButton]}
+              >
+                <Text style={[styles.quickButtonText, isPain && styles.painActiveButtonText]}>
+                  {isPain ? '⚠️ 有疼痛' : '标记疼痛'}
                 </Text>
               </Pressable>
             </View>
@@ -379,5 +402,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 17,
     fontWeight: '900',
+  },
+  painActiveButton: {
+    borderColor: labColors.red,
+    backgroundColor: 'rgba(201, 77, 67, 0.08)',
+  },
+  painActiveButtonText: {
+    color: labColors.red,
   },
 });
