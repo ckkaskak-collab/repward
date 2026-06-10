@@ -110,7 +110,7 @@ export default function HistoryScreen() {
                   const trained = trainedDateKeys.has(key);
                   const beforeStart = key < programStartedKey;
                   const past = key < todayKey;
-                  const status = beforeStart ? '无' : trained ? '练' : past ? '休' : key === todayKey ? '今' : '';
+                  const status = trained ? '练' : beforeStart ? '无' : past ? '休' : key === todayKey ? '今' : '';
                   const toneStyle = trained
                     ? styles.dayCellTrain
                     : beforeStart

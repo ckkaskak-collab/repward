@@ -85,6 +85,8 @@ type AppStateValue = {
   markCurrentWorkoutCompleted: (sessionType: SessionType) => void;
   advancePlan: () => void;
   clearProgram: () => void;
+  deleteActivePlanOnly: () => void;
+  resetProgramProgress: () => void;
   dateOffset: number;
   getTodayDate: () => Date;
 };
@@ -459,6 +461,30 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         setActiveProgram(null);
         setWorkoutHistory([]);
         setDraft(createInitialDraft());
+        setDateOffset(0);
+      },
+      deleteActivePlanOnly() {
+        setActiveProgram(null);
+        setDraft(createInitialDraft());
+        setDateOffset(0);
+      },
+      resetProgramProgress() {
+        setActiveProgram((current) => {
+          if (!current) return null;
+          return {
+            ...current,
+            plan: {
+              ...current.plan,
+              currentWeek: 1,
+              currentDayIndex: 1,
+              status: 'active',
+            },
+            completedDayIndex: undefined,
+            completedAt: undefined,
+            completedSessionType: undefined,
+          };
+        });
+        setWorkoutHistory([]);
         setDateOffset(0);
       },
       dateOffset,

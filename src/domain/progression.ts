@@ -172,5 +172,9 @@ export function getSuggestionLabel(type: SuggestionType) {
 }
 
 export function getExerciseLoadLabel(exercise: ExerciseTemplate) {
-  return exercise.startingWeightLabel?.trim() || `${exercise.startingWeight}kg`;
+  if (exercise.startingWeightLabel?.trim()) {
+    return exercise.startingWeightLabel.trim();
+  }
+  const currentWeight = exercise.lastSuggestedWeight !== undefined ? exercise.lastSuggestedWeight : exercise.startingWeight;
+  return `${currentWeight}kg`;
 }

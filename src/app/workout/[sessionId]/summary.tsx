@@ -40,7 +40,7 @@ export default function WorkoutSummaryScreen() {
     // 3. 如果仍无，则保底生成一个初始总结并缓存
     summary = saveWorkoutSummary(
       sessionId,
-      createInitialExerciseLogs(todayExercises),
+      createInitialExerciseLogs(todayExercises, getTodaySessionType(activeProgram.plan), true),
       todayExercises,
       getTodaySessionType(activeProgram.plan),
     );

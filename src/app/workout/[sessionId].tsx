@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, Modal } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { getExerciseLoadLabel } from '@/domain/progression';
@@ -24,8 +25,13 @@ export default function WorkoutScreen() {
     [activeProgram, day],
   );
   const sessionType = activeProgram ? getTodaySessionType(activeProgram.plan) : 'training';
-  const [logs, setLogs] = useState<ExerciseLog[]>(() => createInitialExerciseLogs(exercises, sessionType));
+  const [logs, setLogs] = useState<ExerciseLog[]>(() => createInitialExerciseLogs(exercises, sessionType, false));
   const [restTimers, setRestTimers] = useState<Record<string, number>>({});
+  const [activeTimer, setActiveTimer] = useState<{
+    exerciseId: string;
+    exerciseName: string;
+    totalDuration: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!Object.values(restTimers).some((seconds) => seconds > 0)) {
@@ -42,6 +48,18 @@ export default function WorkoutScreen() {
 
     return () => clearInterval(interval);
   }, [restTimers]);
+
+  useEffect(() => {
+    if (activeTimer) {
+      const remaining = restTimers[activeTimer.exerciseId] ?? 0;
+      if (remaining <= 0) {
+        const handle = setTimeout(() => {
+          setActiveTimer(null);
+        }, 0);
+        return () => clearTimeout(handle);
+      }
+    }
+  }, [restTimers, activeTimer]);
 
   if (!activeProgram || !day) {
     return (
@@ -85,7 +103,7 @@ export default function WorkoutScreen() {
                       weight: previousSet.weight,
                       reps: previousSet.reps,
                       rpe: previousSet.rpe,
-                      completed: previousSet.completed,
+                      completed: false,
                     }
                   : set;
               }),
@@ -109,10 +127,69 @@ export default function WorkoutScreen() {
   }
 
   function startRestTimer(exercise: ExerciseTemplate) {
-    setRestTimers((current) => ({
-      ...current,
-      [exercise.id]: exercise.restSeconds,
-    }));
+    const currentVal = restTimers[exercise.id] ?? 0;
+    const duration = currentVal > 0 ? currentVal : exercise.restSeconds;
+    if (currentVal <= 0) {
+      setRestTimers((current) => ({
+        ...current,
+        [exercise.id]: duration,
+      }));
+    }
+    setActiveTimer({
+      exerciseId: exercise.id,
+      exerciseName: exercise.name,
+      totalDuration: Math.max(exercise.restSeconds, duration),
+    });
+  }
+
+  function toggleSetCompletion(exercise: ExerciseTemplate, set: SetLog) {
+    const nextCompletedState = !set.completed;
+    setLogs((current) =>
+      current.map((log) =>
+        log.exerciseTemplateId === exercise.id
+          ? {
+              ...log,
+              sets: log.sets.map((item) =>
+                item.setIndex === set.setIndex ? { ...item, completed: nextCompletedState } : item
+              ),
+            }
+          : log
+      )
+    );
+
+    if (nextCompletedState) {
+      setRestTimers((current) => ({
+        ...current,
+        [exercise.id]: exercise.restSeconds,
+      }));
+      setActiveTimer({
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        totalDuration: exercise.restSeconds,
+      });
+    }
+  }
+
+  function adjustTime(amount: number) {
+    if (!activeTimer) return;
+    const exerciseId = activeTimer.exerciseId;
+    setRestTimers((current) => {
+      const currentVal = current[exerciseId] ?? 0;
+      const newVal = Math.max(0, currentVal + amount);
+      return {
+        ...current,
+        [exerciseId]: newVal,
+      };
+    });
+    setActiveTimer((prev) => {
+      if (!prev) return null;
+      const currentVal = restTimers[exerciseId] ?? 0;
+      const newVal = Math.max(0, currentVal + amount);
+      return {
+        ...prev,
+        totalDuration: Math.max(prev.totalDuration, newVal),
+      };
+    });
   }
 
   function completeWorkout() {
@@ -139,15 +216,14 @@ export default function WorkoutScreen() {
     summary.suggestions.forEach((suggestion) => {
       const isDeloadSuggestion = suggestion.suggestionType === 'deload';
       const updateData: Partial<ExerciseTemplate> = {
-        lastSuggestedWeight: suggestion.nextWeight,
         lastSuggestedRepTarget: suggestion.nextRepTarget,
         lastSuggestionType: suggestion.suggestionType,
         lastSuggestionReason: suggestion.reason,
       };
 
-      // 只有在非减载建议时，才更新 startingWeight，防止减载周的下调重量污染下一次正常训练的重量处方
+      // 只有在非减载建议时，才更新 lastSuggestedWeight，防止减载循环下调（或维持）动作被错误重写
       if (!isDeloadSuggestion) {
-        updateData.startingWeight = suggestion.nextWeight;
+        updateData.lastSuggestedWeight = suggestion.nextWeight;
       }
 
       updateExercise(suggestion.exerciseTemplateId, updateData);
@@ -175,9 +251,13 @@ export default function WorkoutScreen() {
         const isPain = log?.pain ?? false;
 
         const isDeload = sessionType === 'deload';
-        const displaySets = isDeload ? Math.max(1, Math.ceil(exercise.targetSets * 0.6)) : exercise.targetSets;
-        const displayWeight = isDeload ? Math.round(exercise.startingWeight * 0.85 * 2) / 2 : exercise.startingWeight;
+        const baseWeight = exercise.lastSuggestedWeight !== undefined ? exercise.lastSuggestedWeight : exercise.startingWeight;
+        const displaySets = isDeload ? Math.max(1, Math.ceil(exercise.targetSets * 0.5)) : exercise.targetSets;
+        const displayWeight = baseWeight;
         const displayRpe = isDeload ? 6 : exercise.targetRpe;
+        const displayRepsText = isDeload
+          ? `${Math.max(1, Math.ceil(exercise.repMin * 0.6))} 次`
+          : `${exercise.repMin}-${exercise.repMax} 次`;
 
         return (
           <Panel key={exercise.id} style={styles.exercisePanel}>
@@ -185,7 +265,7 @@ export default function WorkoutScreen() {
               <View style={styles.exerciseTitleBlock}>
                 <Text style={styles.exerciseName}>{exercise.name}</Text>
                 <Text style={styles.exerciseMeta}>
-                  {displaySets} 组 · {exercise.repMin}-{exercise.repMax} 次 · 目标强度 RPE {displayRpe} · 休息 {formatRest(exercise.restSeconds)}
+                  {displaySets} 组 · {displayRepsText} · 目标强度 RPE {displayRpe} · 休息 {formatRest(exercise.restSeconds)}
                 </Text>
               </View>
               <Badge tone={isDeload ? 'amber' : 'blue'}>
@@ -223,19 +303,45 @@ export default function WorkoutScreen() {
             </View>
             <View style={styles.tableShell}>
               <View style={styles.setHeader}>
-                <Text style={[styles.setHeaderText, styles.setIndexColumn]}>组</Text>
+                <View style={styles.setIndexColumn} />
                 <Text style={styles.setHeaderText}>重量</Text>
                 <Text style={styles.setHeaderText}>次数</Text>
                 <Text style={styles.setHeaderText}>RPE</Text>
+                <View style={styles.setActionColumn} />
               </View>
-              {log?.sets.map((set) => (
-                <View key={set.setIndex} style={styles.setRow}>
-                  <Text style={[styles.setIndex, styles.setIndexColumn]}>{set.setIndex}</Text>
-                  <SetInput value={set.weight} onChange={(value) => updateSet(exercise.id, set.setIndex, { weight: value })} />
-                  <SetInput value={set.reps} onChange={(value) => updateSet(exercise.id, set.setIndex, { reps: value })} />
-                  <SetInput value={set.rpe} onChange={(value) => updateSet(exercise.id, set.setIndex, { rpe: value })} />
-                </View>
-              ))}
+              {log?.sets.map((set) => {
+                const isSetCompleted = set.completed;
+                return (
+                  <View key={set.setIndex} style={[styles.setRow, isSetCompleted && styles.completedSetRow]}>
+                    <Text style={[styles.setIndex, styles.setIndexColumn, isSetCompleted && styles.completedSetIndex]}>{set.setIndex}</Text>
+                    <SetInput
+                      value={set.weight}
+                      onChange={(value) => updateSet(exercise.id, set.setIndex, { weight: value })}
+                      editable={!isSetCompleted}
+                    />
+                    <SetInput
+                      value={set.reps}
+                      onChange={(value) => updateSet(exercise.id, set.setIndex, { reps: value })}
+                      editable={!isSetCompleted}
+                    />
+                    <SetInput
+                      value={set.rpe}
+                      onChange={(value) => updateSet(exercise.id, set.setIndex, { rpe: value })}
+                      editable={!isSetCompleted}
+                    />
+                    <View style={styles.setActionColumn}>
+                      <Pressable
+                        onPress={() => toggleSetCompletion(exercise, set)}
+                        style={[styles.checkbox, isSetCompleted ? styles.checkboxCompleted : styles.checkboxUncompleted]}
+                      >
+                        <Text style={[styles.checkboxText, isSetCompleted && styles.checkboxTextCompleted]}>
+                          ✓
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
             </View>
           </Panel>
         );
@@ -249,6 +355,90 @@ export default function WorkoutScreen() {
           <Text style={styles.lastLine}>请先到计划页为今日训练日添加动作。</Text>
         </Panel>
       )}
+
+      {activeTimer ? (
+        <Modal
+          visible={activeTimer !== null}
+          animationType="fade"
+          transparent={true}
+          onRequestClose={() => setActiveTimer(null)}
+        >
+          <View style={styles.modalContainer}>
+            <View style={styles.modalContent}>
+              <Text style={styles.overlayLabel}>正在休息 · {activeTimer.exerciseName}</Text>
+              
+              {/* Apple-style circular progress countdown */}
+              <View style={styles.circleContainer}>
+                <Svg width={220} height={220}>
+                  {/* Background thin circle track */}
+                  <Circle
+                    cx={110}
+                    cy={110}
+                    r={96}
+                    stroke="rgba(255, 255, 255, 0.08)"
+                    strokeWidth={4}
+                    fill="transparent"
+                  />
+                  {/* Active bright circular outline that drains */}
+                  <Circle
+                    cx={110}
+                    cy={110}
+                    r={96}
+                    stroke={labColors.green}
+                    strokeWidth={4}
+                    fill="transparent"
+                    strokeDasharray={603.18} // 2 * Math.PI * 96 = 603.18
+                    strokeDashoffset={
+                      603.18 -
+                      Math.max(
+                        0,
+                        Math.min(
+                          1,
+                          (restTimers[activeTimer.exerciseId] ?? 0) / activeTimer.totalDuration
+                        )
+                      ) *
+                        603.18
+                    }
+                    strokeLinecap="round"
+                    transform="rotate(-90 110 110)"
+                  />
+                </Svg>
+                <View style={styles.circleTextWrapper}>
+                  <Text style={styles.overlayTimer}>
+                    {formatTimer(restTimers[activeTimer.exerciseId] ?? 0)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.overlayActions}>
+                <Pressable onPress={() => adjustTime(-15)} style={styles.overlayButton}>
+                  <Text style={styles.overlayButtonText}>-15s</Text>
+                </Pressable>
+                
+                <Pressable onPress={() => adjustTime(15)} style={styles.overlayButton}>
+                  <Text style={styles.overlayButtonText}>+15s</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.modalBottomActions}>
+                <Pressable onPress={() => setActiveTimer(null)} style={[styles.bottomBtn, styles.minimizeBtn]}>
+                  <Text style={styles.bottomBtnText}>收起 (保持计时)</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    setRestTimers((current) => ({ ...current, [activeTimer.exerciseId]: 0 }));
+                    setActiveTimer(null);
+                  }}
+                  style={[styles.bottomBtn, styles.skipBtn]}
+                >
+                  <Text style={[styles.bottomBtnText, styles.skipBtnText]}>跳过休息</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </LabScreen>
   );
 }
@@ -313,14 +503,23 @@ function formatTimer(seconds: number) {
   return `${minutes}:${String(restSeconds).padStart(2, '0')}`;
 }
 
-function SetInput({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+function SetInput({
+  value,
+  onChange,
+  editable = true,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  editable?: boolean;
+}) {
   return (
     <TextInput
       value={String(value)}
       onChangeText={(text) => onChange(Number(text) || 0)}
       keyboardType="decimal-pad"
       selectTextOnFocus
-      style={styles.setInput}
+      editable={editable}
+      style={[styles.setInput, !editable && styles.setInputDisabled]}
     />
   );
 }
@@ -440,6 +639,138 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(201, 77, 67, 0.08)',
   },
   painActiveButtonText: {
+    color: labColors.red,
+  },
+  setActionColumn: {
+    width: 44,
+    flexGrow: 0,
+    flexShrink: 0,
+    alignItems: 'center',
+  },
+  checkbox: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: labColors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: labColors.surface,
+  },
+  checkboxUncompleted: {
+    borderColor: labColors.border,
+    backgroundColor: labColors.surface,
+  },
+  checkboxCompleted: {
+    borderColor: labColors.green,
+    backgroundColor: labColors.green,
+  },
+  checkboxText: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: 'transparent',
+  },
+  checkboxTextCompleted: {
+    color: labColors.black,
+  },
+  setInputDisabled: {
+    backgroundColor: labColors.surfaceElevated,
+    color: labColors.muted,
+    borderColor: 'transparent',
+    opacity: 0.64,
+  },
+  completedSetRow: {
+    opacity: 0.48,
+  },
+  completedSetIndex: {
+    color: labColors.muted,
+  },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: 'rgba(16, 21, 16, 0.94)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalContent: {
+    width: '100%',
+    maxWidth: 360,
+    alignItems: 'center',
+    gap: 32,
+  },
+  overlayLabel: {
+    color: labColors.muted,
+    fontSize: 15,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
+  overlayTimer: {
+    color: labColors.green,
+    fontSize: 56,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  circleContainer: {
+    width: 220,
+    height: 220,
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  circleTextWrapper: {
+    position: 'absolute',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  overlayActions: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  overlayButton: {
+    width: 80,
+    height: 48,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  overlayButtonText: {
+    color: labColors.surface,
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  modalBottomActions: {
+    width: '100%',
+    gap: 12,
+    marginTop: 16,
+  },
+  bottomBtn: {
+    width: '100%',
+    minHeight: 50,
+    borderRadius: labRadius.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  minimizeBtn: {
+    borderWidth: 1,
+    borderColor: labColors.green,
+    backgroundColor: 'transparent',
+  },
+  skipBtn: {
+    backgroundColor: 'rgba(201, 77, 67, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(201, 77, 67, 0.4)',
+  },
+  bottomBtnText: {
+    color: labColors.green,
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  skipBtnText: {
     color: labColors.red,
   },
 });

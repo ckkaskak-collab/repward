@@ -3,27 +3,40 @@ import { ExerciseLog, ExerciseTemplate, ProgressionContext, SessionType, Workout
 
 const summaries = new Map<string, WorkoutSummary>();
 
-export function createInitialExerciseLogs(exercises: ExerciseTemplate[], sessionType: SessionType = 'training'): ExerciseLog[] {
+export function createInitialExerciseLogs(
+  exercises: ExerciseTemplate[],
+  sessionType: SessionType = 'training',
+  defaultCompleted = false
+): ExerciseLog[] {
   const isDeload = sessionType === 'deload';
   return exercises
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .map((exercise) => {
+      const baseWeight = exercise.lastSuggestedWeight !== undefined ? exercise.lastSuggestedWeight : exercise.startingWeight;
       const targetSets = isDeload
-        ? Math.max(1, Math.ceil(exercise.targetSets * 0.6))
+        ? Math.max(1, Math.ceil(exercise.targetSets * 0.5))
         : exercise.targetSets;
-      const weight = isDeload
-        ? Math.round(exercise.startingWeight * 0.85 * 2) / 2
-        : exercise.startingWeight;
+      const weight = baseWeight;
       const rpe = isDeload ? 6 : exercise.targetRpe;
+
+      let reps = exercise.repMin;
+      if (isDeload) {
+        reps = Math.max(1, Math.ceil(exercise.repMin * 0.6));
+      } else if (exercise.lastSuggestionType === 'add_reps' && exercise.lastSuggestedRepTarget) {
+        const match = exercise.lastSuggestedRepTarget.match(/^(\d+)/);
+        if (match) {
+          reps = parseInt(match[1], 10);
+        }
+      }
 
       return {
         exerciseTemplateId: exercise.id,
         sets: Array.from({ length: targetSets }, (_, index) => ({
           setIndex: index + 1,
           weight,
-          reps: exercise.repMin,
+          reps,
           rpe,
-          completed: true,
+          completed: defaultCompleted,
         })),
       };
     });

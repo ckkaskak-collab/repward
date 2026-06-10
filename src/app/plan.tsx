@@ -26,7 +26,7 @@ export default function PlanScreen() {
 
   const { plan, trainingDays, exercises } = activeProgram;
   const rhythm = getRhythmParts(plan);
-  const isFixedDeloadWeek = plan.deloadIntervalWeeks > 0 && plan.currentWeek % (plan.deloadIntervalWeeks + 1) === 0;
+  const isFixedDeloadCycle = plan.deloadIntervalWeeks > 0 && plan.currentWeek % (plan.deloadIntervalWeeks + 1) === 0;
 
   return (
     <LabScreen>
@@ -71,10 +71,10 @@ export default function PlanScreen() {
 
       <Panel>
         <SectionTitle>减载管理</SectionTitle>
-        {isFixedDeloadWeek ? (
+        {isFixedDeloadCycle ? (
           <View style={styles.deloadStatus}>
             <Text style={styles.deloadStatusText}>
-              当前处于计划减载周 (第 {plan.currentWeek} 周)。本周结束后将自动恢复正常训练。
+              当前处于计划减载循环 (第 {plan.currentWeek} 循环)。本循环结束后将自动恢复正常训练。
             </Text>
           </View>
         ) : plan.status === 'deload' ? (
@@ -91,7 +91,7 @@ export default function PlanScreen() {
         ) : (
           <View style={styles.deloadStatus}>
             <Text style={styles.deloadStatusText}>
-              当前处于正常训练状态。你可以手动开启减载，或者等待固定减载周。
+              当前处于正常训练状态。你可以手动开启减载，或者等待固定减载循环。
             </Text>
             <ActionButton
               label="开启手动减载"
