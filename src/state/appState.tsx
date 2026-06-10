@@ -26,6 +26,11 @@ export type WorkoutHistoryRecord = {
   totalVolume: number;
   exercises?: WorkoutHistoryExercise[];
   summary?: WorkoutSummary;
+  planId?: string;
+  isRecoveryLog?: boolean;
+  fatigueLevel?: 'low' | 'medium' | 'high';
+  sorenessLevel?: 'none' | 'mild' | 'obvious';
+  sleepQuality?: 'poor' | 'average' | 'good';
 };
 
 export type WorkoutHistoryExercise = {

@@ -122,6 +122,7 @@ export default function WorkoutScreen() {
     const summary = saveWorkoutSummary(historyId, logs, exercises, sessionType, contextsByExerciseId);
     addWorkoutHistory({
       id: historyId,
+      planId: program.plan.id,
       dayName: trainingDay.name,
       completedExercises: logs.length,
       totalVolume: Math.round(summary.totalVolume),
@@ -256,6 +257,21 @@ function buildProgressionContexts(
   exercises: ExerciseTemplate[],
   workoutHistory: WorkoutHistoryRecord[],
 ): Record<string, ProgressionContext> {
+  // Find the latest recovery log
+  const lastRecoveryLog = workoutHistory.find((record) => record.isRecoveryLog);
+  // Find the latest training log
+  const lastTrainingLog = workoutHistory.find((record) => !record.isRecoveryLog);
+
+  // Check if the recovery log is newer than the last training log
+  let isFatigueHigh = false;
+  if (lastRecoveryLog) {
+    const recoveryIndex = workoutHistory.indexOf(lastRecoveryLog);
+    const trainingIndex = lastTrainingLog ? workoutHistory.indexOf(lastTrainingLog) : -1;
+    if (trainingIndex === -1 || recoveryIndex < trainingIndex) {
+      isFatigueHigh = lastRecoveryLog.fatigueLevel === 'high';
+    }
+  }
+
   return Object.fromEntries(
     exercises.map((exercise) => {
       const previousLogs = workoutHistory
@@ -267,7 +283,7 @@ function buildProgressionContexts(
           sets: historyExercise.sets,
         }));
 
-      return [exercise.id, { previousLogs }];
+      return [exercise.id, { previousLogs, fatigueHigh: isFatigueHigh }];
     }),
   );
 }

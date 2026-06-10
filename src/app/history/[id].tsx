@@ -23,25 +23,57 @@ export default function HistoryDetailScreen() {
     );
   }
 
+  const isRecovery = record.isRecoveryLog;
+
+  const getSleepLabel = (val?: string) => {
+    if (val === 'poor') return '差 (睡眠质量差)';
+    if (val === 'average') return '一般';
+    return '好 (恢复良好)';
+  };
+  const getSorenessLabel = (val?: string) => {
+    if (val === 'none') return '无酸痛';
+    if (val === 'mild') return '轻微酸痛';
+    return '酸痛明显';
+  };
+  const getFatigueLabel = (val?: string) => {
+    if (val === 'low') return '低疲劳 (精力充沛)';
+    if (val === 'medium') return '中等疲劳';
+    return '疲劳偏高 (建议多休息)';
+  };
+
   return (
     <LabScreen>
-      <TopBar label="训练记录" title={record.dayName} action={<ActionButton label="返回" onPress={() => router.back()} tone="ghost" />} />
+      <TopBar label="历史详情" title={isRecovery ? "恢复记录" : record.dayName} action={<ActionButton label="返回" onPress={() => router.back()} tone="ghost" />} />
 
       <Panel accent>
         <SectionTitle>{record.date}</SectionTitle>
-        <DataRow label="状态" value="已完成" valueStyle={styles.doneValue} />
-        <DataRow label="动作数量" value={`${record.completedExercises} 个`} />
-        <DataRow label="总容量" value={`${record.totalVolume} kg`} />
+        <DataRow label="记录类型" value={isRecovery ? "休息日恢复记录" : "训练日记录"} />
+        <DataRow label="状态" value={isRecovery ? "已记录" : "已完成"} valueStyle={styles.doneValue} />
+        {!isRecovery ? (
+          <>
+            <DataRow label="动作数量" value={`${record.completedExercises} 个`} />
+            <DataRow label="总容量" value={`${record.totalVolume} kg`} />
+          </>
+        ) : null}
       </Panel>
 
-      {record.summary?.fatigueWarning ? (
+      {isRecovery ? (
+        <Panel>
+          <SectionTitle>身体状态明细</SectionTitle>
+          <DataRow label="睡眠质量" value={getSleepLabel(record.sleepQuality)} />
+          <DataRow label="肌肉酸痛" value={getSorenessLabel(record.sorenessLevel)} />
+          <DataRow label="中枢疲劳" value={getFatigueLabel(record.fatigueLevel)} />
+        </Panel>
+      ) : null}
+
+      {!isRecovery && record.summary?.fatigueWarning ? (
         <Panel>
           <SectionTitle>疲劳提示</SectionTitle>
           <Text style={styles.warningText}>{record.summary.fatigueWarning}</Text>
         </Panel>
       ) : null}
 
-      {record.exercises?.length ? (
+      {!isRecovery && (record.exercises?.length ? (
         record.exercises.map((exercise, index) => {
           const suggestion = record.summary?.suggestions?.find(
             (s) => s.exerciseTemplateId === exercise.exerciseId
@@ -59,7 +91,7 @@ export default function HistoryDetailScreen() {
           <SectionTitle>训练内容</SectionTitle>
           <Text style={styles.note}>这条记录是在保存组明细前生成的，所以只能看到总容量和动作数量。</Text>
         </Panel>
-      )}
+      ))}
     </LabScreen>
   );
 }

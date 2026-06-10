@@ -40,7 +40,12 @@ export default function HistoryScreen() {
   };
 
   const calendarWeeks = buildMonthCalendar(currentMonth);
-  const trainedDateKeys = new Set(workoutHistory.map((record) => getHistoryDateKey(record, currentMonth.getFullYear())).filter(Boolean));
+  const trainedDateKeys = new Set(
+    workoutHistory
+      .filter((record) => !record.isRecoveryLog)
+      .map((record) => getHistoryDateKey(record, currentMonth.getFullYear()))
+      .filter(Boolean)
+  );
 
   if (!activeProgram) {
     return (
@@ -140,32 +145,65 @@ export default function HistoryScreen() {
         {workoutHistory.length === 0 ? (
           <Text style={styles.note}>还没有训练记录。完成一次训练后，这里会显示训练日、动作数量和总容量。</Text>
         ) : null}
-        {workoutHistory.map((item) => (
-          <Pressable
-            key={item.id}
-            onPress={() => router.push(`/history/${item.id}`)}
-            style={styles.historyItem}
-          >
-            <View style={styles.historyHeader}>
-              <Text style={styles.date}>{item.date}</Text>
-              <View style={styles.itemActions}>
-                <Badge tone="green">已完成</Badge>
-                <Pressable
-                  onPress={(event) => {
-                    event.stopPropagation();
-                    deleteWorkoutHistory(item.id);
-                  }}
-                  style={styles.deleteButton}
-                >
-                  <Text style={styles.deleteText}>删除</Text>
-                </Pressable>
+        {workoutHistory.map((item) => {
+          const isRecovery = item.isRecoveryLog;
+          
+          const getSleepLabel = (val?: string) => {
+            if (val === 'poor') return '差';
+            if (val === 'average') return '一般';
+            return '好';
+          };
+          const getSorenessLabel = (val?: string) => {
+            if (val === 'none') return '无';
+            if (val === 'mild') return '轻微';
+            return '明显';
+          };
+          const getFatigueLabel = (val?: string) => {
+            if (val === 'low') return '低';
+            if (val === 'medium') return '中';
+            return '高';
+          };
+
+          return (
+            <Pressable
+              key={item.id}
+              onPress={() => router.push(`/history/${item.id}`)}
+              style={styles.historyItem}
+            >
+              <View style={styles.historyHeader}>
+                <Text style={styles.date}>{item.date}</Text>
+                <View style={styles.itemActions}>
+                  <Badge tone={isRecovery ? 'blue' : 'green'}>
+                    {isRecovery ? '已记录' : '已完成'}
+                  </Badge>
+                  <Pressable
+                    onPress={(event) => {
+                       event.stopPropagation();
+                       deleteWorkoutHistory(item.id);
+                    }}
+                    style={styles.deleteButton}
+                  >
+                    <Text style={styles.deleteText}>删除</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
-            <DataRow label={item.dayName} value={`${item.completedExercises} 个动作`} />
-            <DataRow label="总容量" value={`${item.totalVolume} kg`} />
-            <Text style={styles.linkHint}>查看训练内容</Text>
-          </Pressable>
-        ))}
+              {isRecovery ? (
+                <DataRow 
+                  label="恢复状态" 
+                  value={`睡眠: ${getSleepLabel(item.sleepQuality)} · 酸痛: ${getSorenessLabel(item.sorenessLevel)} · 疲劳: ${getFatigueLabel(item.fatigueLevel)}`} 
+                />
+              ) : (
+                <>
+                  <DataRow label={item.dayName} value={`${item.completedExercises} 个动作`} />
+                  <DataRow label="总容量" value={`${item.totalVolume} kg`} />
+                </>
+              )}
+              <Text style={styles.linkHint}>
+                {isRecovery ? '查看恢复详情' : '查看训练内容'}
+              </Text>
+            </Pressable>
+          );
+        })}
       </Panel>
     </LabScreen>
   );

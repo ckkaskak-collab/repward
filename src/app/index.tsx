@@ -66,11 +66,23 @@ export default function HomeScreen() {
           <Metric label="减载" value={plan.deloadIntervalWeeks > 0 ? `第 ${plan.deloadIntervalWeeks + 1} 个循环` : '未设置'} tone="amber" />
         </View>
         {isCompleted ? (
-          <View style={styles.completedButton}>
-            <Text style={styles.completedButtonText}>牛逼</Text>
+          <View style={{ gap: labSpacing.sm, width: '100%' }}>
+            <View style={styles.completedButton}>
+              <Text style={styles.completedButtonText}>
+                {activeProgram.completedSessionType === 'rest' ? '今日恢复状态已记录' : '今日已完成'}
+              </Text>
+            </View>
+            {activeProgram.completedSessionType === 'rest' ? (
+              <ActionButton label="仍然训练" href="/workout/current" tone="ghost" />
+            ) : null}
+          </View>
+        ) : sessionType === 'rest' ? (
+          <View style={{ gap: labSpacing.sm, width: '100%' }}>
+            <ActionButton label="记录恢复状态" href="/recovery/current" />
+            <ActionButton label="仍然训练" href="/workout/current" tone="ghost" />
           </View>
         ) : (
-          <ActionButton label={sessionType === 'rest' ? '仍然训练' : '开始训练'} href="/workout/current" />
+          <ActionButton label="开始训练" href="/workout/current" />
         )}
       </Panel>
 
