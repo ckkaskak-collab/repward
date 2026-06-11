@@ -215,13 +215,14 @@ export default function WorkoutScreen() {
     // 将最新的进阶建议回写更新到对应的动作模板上
     summary.suggestions.forEach((suggestion) => {
       const isDeloadSuggestion = suggestion.suggestionType === 'deload';
+
       const updateData: Partial<ExerciseTemplate> = {
         lastSuggestedRepTarget: suggestion.nextRepTarget,
         lastSuggestionType: suggestion.suggestionType,
         lastSuggestionReason: suggestion.reason,
       };
 
-      // 只有在非减载建议时，才更新 lastSuggestedWeight，防止减载循环下调（或维持）动作被错误重写
+      // 只有在非减载建议时，才更新 lastSuggestedWeight，将建议得到的进阶重量写回
       if (!isDeloadSuggestion) {
         updateData.lastSuggestedWeight = suggestion.nextWeight;
       }
@@ -259,6 +260,24 @@ export default function WorkoutScreen() {
           ? `${Math.max(1, Math.ceil(exercise.repMin * 0.6))} 次`
           : `${exercise.repMin}-${exercise.repMax} 次`;
 
+        let displayBadgeLabel = `建议 ${getExerciseLoadLabel(exercise)}`;
+        let displayBadgeTone: 'green' | 'blue' | 'red' | 'amber' | 'neutral' = 'blue';
+
+        if (isDeload) {
+          displayBadgeLabel = `减载建议 ${displayWeight}${exercise.weightUnit === 'plate' ? '片' : (exercise.weightUnit || 'kg')}`;
+          displayBadgeTone = 'amber';
+        } else if (exercise.lastSuggestionType) {
+          if (exercise.lastSuggestionType === 'add_weight') {
+            displayBadgeTone = 'green';
+          } else if (exercise.lastSuggestionType === 'add_reps') {
+            displayBadgeTone = 'blue';
+          } else if (exercise.lastSuggestionType === 'reduce_load' || exercise.lastSuggestionType === 'review_pain') {
+            displayBadgeTone = 'red';
+          } else {
+            displayBadgeTone = 'amber';
+          }
+        }
+
         return (
           <Panel key={exercise.id} style={styles.exercisePanel}>
             <View style={styles.exerciseHeader}>
@@ -268,13 +287,13 @@ export default function WorkoutScreen() {
                   {displaySets} 组 · {displayRepsText} · 目标强度 RPE {displayRpe} · 休息 {formatRest(exercise.restSeconds)}
                 </Text>
               </View>
-              <Badge tone={isDeload ? 'amber' : 'blue'}>
-                {isDeload ? `减载建议 ${displayWeight}kg` : `建议 ${getExerciseLoadLabel(exercise)}`}
+              <Badge tone={displayBadgeTone}>
+                {displayBadgeLabel}
               </Badge>
             </View>
             <Text style={styles.lastLine}>
               {previousExercise
-                ? `上次：${formatSetSummary(previousExercise.sets)}`
+                ? `上次：${formatSetSummary(previousExercise.sets, exercise.weightUnit)}`
                 : '上次暂无记录，使用你创建计划时填写的初始重量。'}
             </Text>
             <View style={styles.quickActions}>
@@ -484,8 +503,9 @@ function findPreviousHistoryExercise(exercise: ExerciseTemplate, workoutHistory:
     .find((historyExercise) => historyExercise.exerciseId === exercise.id || historyExercise.exerciseName === exercise.name);
 }
 
-function formatSetSummary(sets: SetLog[]) {
-  return sets.map((set) => `${set.weight}kg x ${set.reps} @${set.rpe}`).join(' / ');
+function formatSetSummary(sets: SetLog[], unit: string = 'kg') {
+  const unitLabel = unit === 'plate' ? '片' : unit;
+  return sets.map((set) => `${set.weight}${unitLabel} x ${set.reps} @${set.rpe}`).join(' / ');
 }
 
 function formatRest(seconds: number) {

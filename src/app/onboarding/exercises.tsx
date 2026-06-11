@@ -66,6 +66,23 @@ function ExerciseEditor({ exercise, onChange }: { exercise: DraftExercise; onCha
         <LoadField label="初始负荷" exercise={exercise} onChange={onChange} />
         <NumberField label="目标 RPE" value={exercise.targetRpe} onChange={(targetRpe) => onChange({ targetRpe })} />
         <NumberField label="休息时间" value={exercise.restSeconds} onChange={(restSeconds) => onChange({ restSeconds })} />
+        <NumberField label="进阶步长" value={exercise.weightIncrement ?? 2.5} onChange={(weightIncrement) => onChange({ weightIncrement })} />
+        <View style={styles.unitSelectorField}>
+          <Text style={styles.fieldLabel}>负重单位</Text>
+          <View style={styles.unitTabs}>
+            {(['kg', 'lbs', 'plate'] as const).map((unit) => (
+              <Pressable
+                key={unit}
+                onPress={() => onChange({ weightUnit: unit })}
+                style={[styles.unitTab, (exercise.weightUnit ?? 'kg') === unit && styles.unitTabActive]}
+              >
+                <Text style={[styles.unitTabText, (exercise.weightUnit ?? 'kg') === unit && styles.unitTabTextActive]}>
+                  {unit === 'plate' ? '片' : unit}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -211,5 +228,39 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     fontWeight: '800',
+  },
+  unitSelectorField: {
+    minWidth: 118,
+    flex: 1,
+    gap: 8,
+  },
+  unitTabs: {
+    flexDirection: 'row',
+    height: 46,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
+    overflow: 'hidden',
+    padding: 3,
+    gap: 3,
+  },
+  unitTab: {
+    flex: 1,
+    borderRadius: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  unitTabActive: {
+    backgroundColor: labColors.greenDeep,
+  },
+  unitTabText: {
+    color: labColors.soft,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  unitTabTextActive: {
+    color: labColors.text,
+    fontWeight: '900',
   },
 });

@@ -71,7 +71,7 @@ export default function WorkoutSummaryScreen() {
                 <Text style={styles.exerciseName}>{exercise?.name}</Text>
                 <Badge tone={getTone(suggestion.suggestionType)}>{getSuggestionLabel(suggestion.suggestionType)}</Badge>
               </View>
-              <DataRow label="下次负荷" value={exercise?.startingWeightLabel?.trim() || `${suggestion.nextWeight} kg`} />
+              <DataRow label="下次负荷" value={exercise?.startingWeightLabel?.trim() || `${suggestion.nextWeight}${exercise?.weightUnit === 'plate' ? '片' : (exercise?.weightUnit || 'kg')}`} />
               <DataRow label="次数目标" value={suggestion.nextRepTarget} />
               <Text style={styles.reason}>{suggestion.reason}</Text>
             </View>

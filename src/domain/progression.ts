@@ -8,13 +8,9 @@ import {
   SuggestionType,
 } from '@/types/training';
 
-function roundToHalfKg(value: number) {
-  return Math.round(value * 2) / 2;
-}
 
-function getIncrementRate(movementType: ExerciseTemplate['movementType']) {
-  return movementType === 'isolation' || movementType === 'core' ? 0.025 : 0.05;
-}
+
+
 
 export function calculateVolume(sets: SetLog[]) {
   return sets.reduce((total, set) => (set.completed ? total + set.weight * set.reps : total), 0);
@@ -53,7 +49,7 @@ export function calculateProgression(
   }
 
   if (sessionType === 'deload') {
-    return buildSuggestion(exercise, 'deload', roundToHalfKg(highestWeight * 0.85), `${exercise.repMin}-${exercise.repMax}`, '当前处于减载安排，重量下调并把 RPE 控制在 6-7。');
+    return buildSuggestion(exercise, 'deload', highestWeight, `${exercise.repMin}-${exercise.repMax}`, '当前处于减载安排，请将组数和次数降低以清除累积疲劳，建议将 RPE 控制在 6-7 左右，重量维持 100%。');
   }
 
   if (!exercise.progressionEnabled) {
@@ -71,11 +67,10 @@ export function calculateProgression(
   }
 
   if (allSetsAtTop && rpeReasonable && !context.fatigueHigh && !currentDropped) {
-    const nextWeight = roundToHalfKg(highestWeight * (1 + getIncrementRate(exercise.movementType)));
-    const reason =
-      exercise.movementType === 'isolation' || exercise.movementType === 'core'
-        ? '所有目标组达到次数上限，RPE 合理；小肌群动作采用更保守的加重幅度。'
-        : '所有目标组达到次数上限，RPE 合理，且最近表现没有下降趋势。';
+    const increment = exercise.weightIncrement !== undefined ? exercise.weightIncrement : (exercise.movementType === 'isolation' || exercise.movementType === 'core' ? 2.5 : 5);
+    const nextWeight = highestWeight + increment;
+    const unit = exercise.weightUnit === 'plate' ? '片' : (exercise.weightUnit || 'kg');
+    const reason = `所有目标组达到次数上限，且 RPE 合理。建议在下一次训练中将重量加到 ${nextWeight}${unit}。`;
     return buildSuggestion(exercise, 'add_weight', nextWeight, `${exercise.repMin}`, reason);
   }
 
@@ -90,12 +85,15 @@ export function calculateProgression(
   }
 
   if (rpeTooHigh && lowestReps < exercise.repMin && (repeatedDrop || veryHighRpe)) {
+    const decrement = exercise.weightIncrement !== undefined ? exercise.weightIncrement : 2.5;
+    const nextWeight = Math.max(0, highestWeight - decrement);
+    const unit = exercise.weightUnit === 'plate' ? '片' : (exercise.weightUnit || 'kg');
     return buildSuggestion(
       exercise,
       'reduce_load',
-      roundToHalfKg(highestWeight * 0.95),
+      nextWeight,
       `${exercise.repMin}-${exercise.repMax}`,
-      repeatedDrop ? '连续表现下降，且本次低于次数下限、RPE 偏高，下次先降负荷稳住质量。' : '本次明显低于次数下限且 RPE 过高，下次先小幅降负荷。',
+      repeatedDrop ? `连续表现下降，且本次低于次数下限、RPE 偏高，建议下次降负荷至 ${nextWeight}${unit} 以稳住质量。` : `本次明显低于次数下限且 RPE 过高，建议下次降负荷至 ${nextWeight}${unit}。`,
     );
   }
 
@@ -176,5 +174,9 @@ export function getExerciseLoadLabel(exercise: ExerciseTemplate) {
     return exercise.startingWeightLabel.trim();
   }
   const currentWeight = exercise.lastSuggestedWeight !== undefined ? exercise.lastSuggestedWeight : exercise.startingWeight;
-  return `${currentWeight}kg`;
+  const unit = exercise.weightUnit || 'kg';
+  if (unit === 'plate') {
+    return `${currentWeight}片`;
+  }
+  return `${currentWeight}${unit}`;
 }

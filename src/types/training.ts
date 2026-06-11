@@ -51,6 +51,8 @@ export type ExerciseTemplate = {
   lastSuggestedRepTarget?: string;
   lastSuggestionType?: SuggestionType;
   lastSuggestionReason?: string;
+  weightUnit?: 'kg' | 'lbs' | 'plate';
+  weightIncrement?: number;
 };
 
 export type WorkoutSession = {

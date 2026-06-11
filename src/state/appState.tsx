@@ -59,6 +59,8 @@ export type DraftExercise = {
   startingWeightLabel?: string;
   targetRpe: number;
   restSeconds: number;
+  weightUnit?: 'kg' | 'lbs' | 'plate';
+  weightIncrement?: number;
 };
 
 export type OnboardingDraft = CreatePlanInput;
@@ -105,6 +107,8 @@ const defaultExercise: DraftExercise = {
   startingWeight: 20,
   targetRpe: 8,
   restSeconds: 120,
+  weightUnit: 'kg',
+  weightIncrement: 2.5,
 };
 
 function createInitialDraft(): OnboardingDraft {
@@ -268,6 +272,8 @@ export function AppStateProvider({ children }: PropsWithChildren) {
           startingWeightLabel: exercise.startingWeightLabel,
           progressionEnabled: true,
           orderIndex: exerciseIndex,
+          weightUnit: exercise.weightUnit ?? 'kg',
+          weightIncrement: exercise.weightIncrement ?? 2.5,
         }));
     });
 
@@ -380,6 +386,8 @@ export function AppStateProvider({ children }: PropsWithChildren) {
                     startingWeight: exercise.startingWeight ?? 20,
                     startingWeightLabel: exercise.startingWeightLabel,
                     progressionEnabled: exercise.progressionEnabled ?? true,
+                    weightUnit: exercise.weightUnit ?? 'kg',
+                    weightIncrement: exercise.weightIncrement ?? 2.5,
                     orderIndex:
                       current.exercises.filter((item) => item.trainingDayTemplateId === dayId).length,
                   },
