@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppState } from '@/state/appState';
-import { labColors, labRadius, labSpacing } from '@/theme/lab';
+import { labColors, labSpacing } from '@/theme/lab';
 
 export function LabScreen({ children, showBottomNav = true }: PropsWithChildren<{ showBottomNav?: boolean }>) {
   const { activeProgram } = useAppState();
@@ -64,9 +64,9 @@ export function Metric({
   tone?: 'neutral' | 'green' | 'blue' | 'amber' | 'red';
 }) {
   return (
-    <View style={styles.metric}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={[styles.metricValue, toneStyles[tone]]}>{value}</Text>
+    <View style={[styles.metric, metricTones[tone]]}>
+      <Text style={[styles.metricLabel, metricTextTones[tone]]}>{label}</Text>
+      <Text style={[styles.metricValue, metricTextTones[tone]]}>{value}</Text>
     </View>
   );
 }
@@ -74,7 +74,24 @@ export function Metric({
 export function Badge({ children, tone = 'neutral' }: PropsWithChildren<{ tone?: keyof typeof badgeTones }>) {
   return (
     <View style={[styles.badge, badgeTones[tone]]}>
-      <Text style={styles.badgeText}>{children}</Text>
+      <Text style={[styles.badgeText, badgeTextTones[tone]]}>{children}</Text>
+    </View>
+  );
+}
+
+export function BentoGrid({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
+  return <View style={[styles.bentoGrid, style]}>{children}</View>;
+}
+
+export function BentoCard({
+  children,
+  style,
+  size = 'small',
+}: PropsWithChildren<{ style?: StyleProp<ViewStyle>; size?: 'small' | 'large' | 'wide' }>) {
+  const cardStyle = size === 'large' ? styles.bentoCardLarge : (size === 'wide' ? styles.bentoCardWide : styles.bentoCardSmall);
+  return (
+    <View style={[styles.bentoCard, cardStyle, style]}>
+      {children}
     </View>
   );
 }
@@ -91,16 +108,33 @@ export function ActionButton({
   tone?: 'green' | 'blue' | 'ghost';
 }) {
   const renderContent = (pressed: boolean) => (
-    <View style={[styles.button, buttonTones[tone], pressed && styles.buttonPressed]}>
-      <Text style={[styles.buttonText, tone === 'blue' && styles.blueButtonText, tone === 'ghost' && styles.ghostButtonText]}>{label}</Text>
+    <View style={[
+      styles.button,
+      buttonTones[tone],
+      pressed && styles.buttonPressed
+    ]}>
+      <Text style={[
+        styles.buttonText,
+        tone === 'blue' && styles.blueButtonText,
+        tone === 'ghost' && styles.ghostButtonText
+      ]}>{label}</Text>
     </View>
   );
+
+  const pressStyle = ({ pressed }: { pressed: boolean }) => [
+    {
+      transform: [
+        { translateX: pressed ? 2 : 0 },
+        { translateY: pressed ? 2 : 0 }
+      ]
+    }
+  ];
 
   if (href) {
     return (
       <Pressable
         onPress={() => router.push(href)}
-        style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+        style={pressStyle}
       >
         {({ pressed }) => renderContent(pressed)}
       </Pressable>
@@ -110,7 +144,7 @@ export function ActionButton({
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+      style={pressStyle}
     >
       {({ pressed }) => renderContent(pressed)}
     </Pressable>
@@ -146,26 +180,42 @@ function BottomNav() {
   );
 }
 
-const toneStyles = StyleSheet.create({
-  neutral: { color: labColors.text },
-  green: { color: labColors.green },
-  blue: { color: labColors.blue },
-  amber: { color: labColors.amber },
-  red: { color: labColors.red },
+const metricTones = StyleSheet.create({
+  neutral: { backgroundColor: '#FFFFFF' },
+  green: { backgroundColor: '#D1FA31' },
+  blue: { backgroundColor: '#A2E8B9' },
+  amber: { backgroundColor: '#FFD485' },
+  red: { backgroundColor: '#FFA09E' },
+});
+
+const metricTextTones = StyleSheet.create({
+  neutral: { color: '#1B2E5B' },
+  green: { color: '#000000' },
+  blue: { color: '#1B2E5B' },
+  amber: { color: '#1B2E5B' },
+  red: { color: '#1B2E5B' },
 });
 
 const badgeTones = StyleSheet.create({
-  neutral: { borderColor: labColors.border, backgroundColor: labColors.surfaceElevated },
-  green: { borderColor: 'rgba(167, 209, 41, 0.55)', backgroundColor: 'rgba(167, 209, 41, 0.16)' },
-  blue: { borderColor: 'rgba(35, 124, 145, 0.32)', backgroundColor: 'rgba(35, 124, 145, 0.08)' },
-  amber: { borderColor: 'rgba(185, 109, 28, 0.32)', backgroundColor: 'rgba(185, 109, 28, 0.08)' },
-  red: { borderColor: 'rgba(201, 77, 67, 0.35)', backgroundColor: 'rgba(201, 77, 67, 0.08)' },
+  neutral: { borderColor: '#000000', backgroundColor: '#FFFFFF' },
+  green: { borderColor: '#000000', backgroundColor: '#D1FA31' },
+  blue: { borderColor: '#000000', backgroundColor: '#A2E8B9' },
+  amber: { borderColor: '#000000', backgroundColor: '#FFD485' },
+  red: { borderColor: '#000000', backgroundColor: '#FFA09E' },
+});
+
+const badgeTextTones = StyleSheet.create({
+  neutral: { color: '#1B2E5B' },
+  green: { color: '#000000' },
+  blue: { color: '#1B2E5B' },
+  amber: { color: '#1B2E5B' },
+  red: { color: '#1B2E5B' },
 });
 
 const buttonTones = StyleSheet.create({
-  green: { backgroundColor: labColors.green },
-  blue: { backgroundColor: labColors.blue },
-  ghost: { backgroundColor: labColors.surface, borderColor: labColors.border, borderWidth: 1 },
+  green: { backgroundColor: labColors.green, borderColor: '#000000' },
+  blue: { backgroundColor: labColors.rail, borderColor: '#000000' },
+  ghost: { backgroundColor: '#FFFFFF', borderColor: '#000000' },
 });
 
 const styles = StyleSheet.create({
@@ -187,8 +237,8 @@ const styles = StyleSheet.create({
   screen: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 104,
-    gap: 14,
+    paddingBottom: 110,
+    gap: 16,
     width: '100%',
   },
   topBar: {
@@ -198,97 +248,101 @@ const styles = StyleSheet.create({
     gap: labSpacing.md,
   },
   kicker: {
-    color: labColors.greenDeep,
+    color: labColors.muted,
     fontSize: 12,
-    letterSpacing: 0,
+    letterSpacing: 1,
     textTransform: 'uppercase',
     fontWeight: '900',
   },
   title: {
     color: labColors.text,
-    fontSize: 25,
-    lineHeight: 31,
+    fontSize: 26,
+    lineHeight: 32,
     fontWeight: '900',
     marginTop: 4,
   },
   panel: {
     backgroundColor: labColors.surface,
-    borderWidth: 1,
-    borderColor: labColors.border,
-    borderRadius: labRadius.md,
+    borderWidth: 2.5,
+    borderColor: '#000000',
+    borderRadius: 20,
     padding: 16,
     gap: labSpacing.md,
-    shadowColor: '#1D2520',
-    shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-    elevation: 2,
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 4, height: 4 },
+    shadowRadius: 0,
+    elevation: 4,
   },
   panelAccent: {
-    borderColor: 'rgba(167, 209, 41, 0.58)',
-    backgroundColor: '#FBFCF5',
+    backgroundColor: '#D1FA31',
   },
   sectionTitle: {
-    color: labColors.muted,
-    fontSize: 12,
+    color: labColors.text,
+    fontSize: 13,
     fontWeight: '900',
     textTransform: 'uppercase',
-    letterSpacing: 0,
+    letterSpacing: 0.5,
   },
   metric: {
     flex: 1,
     minWidth: 104,
     padding: 12,
-    borderRadius: labRadius.sm,
-    backgroundColor: labColors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: labColors.border,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#000000',
   },
   metricLabel: {
     color: labColors.muted,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
   },
   metricValue: {
-    marginTop: 8,
+    marginTop: 6,
     color: labColors.text,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: '900',
   },
   badge: {
     alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderRadius: labRadius.sm,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    borderWidth: 1.5,
+    borderColor: '#000000',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   badgeText: {
-    color: labColors.black,
     fontSize: 12,
     fontWeight: '900',
   },
   button: {
-    minHeight: 50,
-    borderRadius: labRadius.sm,
+    minHeight: 52,
+    borderRadius: 26,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: labSpacing.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 21, 16, 0.08)',
+    borderWidth: 2.5,
+    borderColor: '#000000',
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 3, height: 3 },
+    shadowRadius: 0,
+    elevation: 3,
   },
   buttonText: {
-    color: labColors.black,
+    color: '#000000',
     fontSize: 15,
     fontWeight: '900',
   },
   blueButtonText: {
-    color: labColors.surface,
+    color: '#FFFFFF',
   },
   ghostButtonText: {
-    color: labColors.text,
+    color: '#000000',
   },
   dataRow: {
-    minHeight: 34,
+    minHeight: 36,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -302,47 +356,80 @@ const styles = StyleSheet.create({
   dataValue: {
     color: labColors.text,
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '900',
     textAlign: 'right',
     flexShrink: 1,
   },
   bottomNav: {
     position: 'absolute',
-    left: 14,
-    right: 14,
-    bottom: 12,
+    left: 24,
+    right: 24,
+    bottom: 16,
     flexDirection: 'row',
     gap: 6,
     padding: 6,
-    borderRadius: labRadius.md,
-    borderWidth: 1,
-    borderColor: labColors.border,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    shadowColor: '#1D2520',
-    shadowOpacity: 0.1,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 20,
-    elevation: 4,
+    borderRadius: 28,
+    borderWidth: 2.5,
+    borderColor: '#000000',
+    backgroundColor: '#1B2E5B',
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 3, height: 3 },
+    shadowRadius: 0,
+    elevation: 5,
   },
   navItem: {
     flex: 1,
     minHeight: 44,
-    borderRadius: labRadius.sm,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
   },
   navItemActive: {
-    backgroundColor: labColors.green,
+    backgroundColor: '#D1FA31',
   },
   navText: {
-    color: labColors.muted,
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '900',
   },
   navTextActive: {
-    color: labColors.black,
+    color: '#000000',
   },
   buttonPressed: {
-    opacity: 0.76,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 0,
+  },
+  bentoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    width: '100%',
+  },
+  bentoCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2.5,
+    borderColor: '#000000',
+    borderRadius: 20,
+    padding: 16,
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 3, height: 3 },
+    shadowRadius: 0,
+    elevation: 3,
+  },
+  bentoCardSmall: {
+    flex: 1,
+    minWidth: '45%',
+    height: 100,
+  },
+  bentoCardLarge: {
+    width: '100%',
+    minHeight: 120,
+  },
+  bentoCardWide: {
+    width: '100%',
+    height: 100,
   },
 });

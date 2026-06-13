@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ActionButton, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
+import { parseExerciseLoadInput } from '@/domain/progression';
 import { useAppState } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
 import { ExerciseTemplate } from '@/types/training';
@@ -148,12 +149,7 @@ function LoadField({
       <TextInput
         value={value}
         onChangeText={(text) => {
-          const trimmed = text.trim();
-          const numericValue = Number(trimmed);
-          onChange({
-            startingWeight: Number.isFinite(numericValue) && trimmed.length > 0 ? numericValue : 0,
-            startingWeightLabel: Number.isFinite(numericValue) && trimmed.length > 0 ? undefined : text,
-          });
+          onChange(parseExerciseLoadInput(text));
         }}
         placeholder="例如：72.5 或 自重"
         placeholderTextColor={labColors.muted}
@@ -256,7 +252,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   unitTabTextActive: {
-    color: labColors.text,
+    color: '#FFFFFF',
     fontWeight: '900',
   },
 });

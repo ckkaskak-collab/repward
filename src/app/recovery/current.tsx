@@ -7,7 +7,7 @@ import { useAppState } from '@/state/appState';
 import { labColors, labRadius } from '@/theme/lab';
 
 export default function RecoveryCurrentScreen() {
-  const { activeProgram, addWorkoutHistory, markCurrentWorkoutCompleted } = useAppState();
+  const { activeProgram, addWorkoutHistory, syncWorkoutToBackend, markCurrentWorkoutCompleted } = useAppState();
 
   const [sleep, setSleep] = useState<'poor' | 'average' | 'good'>('average');
   const [soreness, setSoreness] = useState<'none' | 'mild' | 'obvious'>('none');
@@ -26,7 +26,7 @@ export default function RecoveryCurrentScreen() {
   }
 
   const handleSave = () => {
-    addWorkoutHistory({
+    const historyRecord = {
       id: `history-${Date.now()}`,
       planId: activeProgram.plan.id,
       dayName: '恢复记录',
@@ -36,7 +36,9 @@ export default function RecoveryCurrentScreen() {
       sleepQuality: sleep,
       sorenessLevel: soreness,
       fatigueLevel: fatigue,
-    });
+    };
+    addWorkoutHistory(historyRecord);
+    syncWorkoutToBackend(historyRecord, 'rest');
 
     markCurrentWorkoutCompleted('rest');
     router.replace('/');

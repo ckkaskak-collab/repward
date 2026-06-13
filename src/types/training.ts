@@ -11,6 +11,7 @@ export type SuggestionType =
 
 export type TrainingPlan = {
   id: string;
+  remoteId?: string;
   name: string;
   goal: 'hypertrophy';
   cycleLengthWeeks: number;
@@ -26,6 +27,7 @@ export type TrainingPlan = {
 
 export type TrainingDayTemplate = {
   id: string;
+  remoteId?: string;
   planId: string;
   name: string;
   muscleGroups: string[];
@@ -34,6 +36,7 @@ export type TrainingDayTemplate = {
 
 export type ExerciseTemplate = {
   id: string;
+  remoteId?: string;
   trainingDayTemplateId: string;
   name: string;
   muscleGroup: string;
@@ -98,5 +101,6 @@ export type WorkoutSummary = {
   exerciseLogs: ExerciseLog[];
   suggestions: ProgressionSuggestion[];
   totalVolume: number;
+  fatigueStatus?: 'stable' | 'high_intensity' | 'high_fatigue';
   fatigueWarning?: string;
 };

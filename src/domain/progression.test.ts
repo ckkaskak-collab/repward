@@ -61,8 +61,8 @@ describe('progression rules', () => {
   it('suggests deload during deload sessionType', () => {
     const suggestion = calculateProgression(mockExercise, mockLog, 'deload');
     expect(suggestion.suggestionType).toBe('deload');
-    // Weight is 85% of highestWeight: 100 * 0.85 = 85
-    expect(suggestion.nextWeight).toBe(85);
+    // Deload keeps the current load and asks the user to reduce set/rep effort.
+    expect(suggestion.nextWeight).toBe(100);
     expect(suggestion.nextRepTarget).toBe('8-12');
   });
 
@@ -118,7 +118,7 @@ describe('progression rules', () => {
     };
     const suggestion = calculateProgression(mockExercise, dropLog, 'training', context);
     expect(suggestion.suggestionType).toBe('reduce_load');
-    // 100 * 0.95 = 95
-    expect(suggestion.nextWeight).toBe(95);
+    // No explicit weightIncrement is set, so reduce_load uses the default 2.5 decrement.
+    expect(suggestion.nextWeight).toBe(97.5);
   });
 });

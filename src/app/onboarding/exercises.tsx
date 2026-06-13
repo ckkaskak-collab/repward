@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ActionButton, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
+import { parseExerciseLoadInput } from '@/domain/progression';
 import { DraftExercise, useAppState } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
 
@@ -139,12 +140,7 @@ function LoadField({
       <TextInput
         value={value}
         onChangeText={(text) => {
-          const trimmed = text.trim();
-          const numericValue = Number(trimmed);
-          onChange({
-            startingWeight: Number.isFinite(numericValue) && trimmed.length > 0 ? numericValue : 0,
-            startingWeightLabel: Number.isFinite(numericValue) && trimmed.length > 0 ? undefined : text,
-          });
+          onChange(parseExerciseLoadInput(text));
         }}
         placeholder="例如：72.5 或 自重"
         placeholderTextColor={labColors.muted}
@@ -170,8 +166,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: labSpacing.md,
   },
   tabActive: {
-    borderColor: labColors.green,
-    backgroundColor: 'rgba(184, 255, 61, 0.12)',
+    borderColor: labColors.border,
+    backgroundColor: labColors.rail,
   },
   tabText: {
     color: labColors.soft,
@@ -179,7 +175,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   tabTextActive: {
-    color: labColors.green,
+    color: '#FFFFFF',
   },
   emptyText: {
     color: labColors.muted,
@@ -260,7 +256,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   unitTabTextActive: {
-    color: labColors.text,
+    color: '#FFFFFF',
     fontWeight: '900',
   },
 });

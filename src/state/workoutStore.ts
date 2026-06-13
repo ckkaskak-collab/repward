@@ -1,4 +1,4 @@
-import { calculateProgression, calculateVolume } from '@/domain/progression';
+import { calculateProgression, calculateVolume, getExercisePrescriptionWeight } from '@/domain/progression';
 import { ExerciseLog, ExerciseTemplate, ProgressionContext, SessionType, WorkoutSummary } from '@/types/training';
 
 const summaries = new Map<string, WorkoutSummary>();
@@ -12,7 +12,7 @@ export function createInitialExerciseLogs(
   return exercises
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .map((exercise) => {
-      const baseWeight = exercise.lastSuggestedWeight !== undefined ? exercise.lastSuggestedWeight : exercise.startingWeight;
+      const baseWeight = getExercisePrescriptionWeight(exercise);
       const targetSets = isDeload
         ? Math.max(1, Math.ceil(exercise.targetSets * 0.5))
         : exercise.targetSets;
@@ -49,16 +49,25 @@ export function saveWorkoutSummary(
   sessionType: SessionType,
   contextsByExerciseId: Record<string, ProgressionContext> = {},
 ) {
-  const highRpeSets = exerciseLogs.flatMap((log) => log.sets).filter((set) => set.completed && set.rpe >= 9).length;
-  const fatigueHigh = highRpeSets >= 3;
+  const intensityStats = exerciseLogs.map(getExerciseIntensityStats);
+  const highFatigueExercises = intensityStats.filter((stats) => stats.failureSets >= 3 || stats.highRpeSets >= 4);
+  const highIntensityExercises = intensityStats.filter((stats) => stats.failureSets >= 1 || stats.highRpeSets >= 2);
+  const fatigueStatus =
+    highFatigueExercises.length >= 1 || highIntensityExercises.length >= 3
+      ? 'high_fatigue'
+      : highIntensityExercises.length >= 1
+        ? 'high_intensity'
+        : 'stable';
+  const fatigueHigh = fatigueStatus === 'high_fatigue';
   const suggestions = exerciseLogs.map((log) => {
     const exercise = exercises.find((item) => item.id === log.exerciseTemplateId);
     if (!exercise) {
       throw new Error(`Unknown exercise: ${log.exerciseTemplateId}`);
     }
+    const exerciseIntensity = intensityStats.find((stats) => stats.exerciseTemplateId === exercise.id);
     return calculateProgression(exercise, log, sessionType, {
       ...contextsByExerciseId[exercise.id],
-      fatigueHigh,
+      fatigueHigh: fatigueHigh && Boolean(exerciseIntensity && (exerciseIntensity.failureSets >= 3 || exerciseIntensity.highRpeSets >= 4)),
     });
   });
 
@@ -69,10 +78,8 @@ export function saveWorkoutSummary(
     exerciseLogs,
     suggestions,
     totalVolume,
-    fatigueWarning:
-      highRpeSets >= 3
-        ? '多个工作组 RPE 达到 9+。建议下次延长休息，必要时插入 1 天休息或做轻量调整。'
-        : undefined,
+    fatigueStatus,
+    fatigueWarning: getFatigueMessage(fatigueStatus, highIntensityExercises.length, highFatigueExercises.length),
   };
 
   summaries.set(sessionId, summary);
@@ -81,4 +88,32 @@ export function saveWorkoutSummary(
 
 export function getWorkoutSummary(sessionId: string) {
   return summaries.get(sessionId);
+}
+
+function getFatigueMessage(
+  fatigueStatus: WorkoutSummary['fatigueStatus'],
+  highIntensityExerciseCount: number,
+  highFatigueExerciseCount: number,
+) {
+  if (fatigueStatus === 'high_fatigue') {
+    if (highFatigueExerciseCount >= 1) {
+      return '本次有动作积累了较多 RPE 9+ 或力竭组。建议下次延长休息，必要时维持重量或减少一点容量。';
+    }
+    return '本次多个动作都达到偏高强度。建议下次观察恢复，必要时插入 1 天休息或做轻量调整。';
+  }
+
+  if (fatigueStatus === 'high_intensity') {
+    return `本次有 ${highIntensityExerciseCount} 个动作出现接近力竭或力竭组，作为高强度刺激可以接受；只要恢复正常，下次可以继续按计划推进。`;
+  }
+
+  return undefined;
+}
+
+function getExerciseIntensityStats(log: ExerciseLog) {
+  const completedSets = log.sets.filter((set) => set.completed);
+  return {
+    exerciseTemplateId: log.exerciseTemplateId,
+    highRpeSets: completedSets.filter((set) => set.rpe >= 9).length,
+    failureSets: completedSets.filter((set) => set.rpe >= 10).length,
+  };
 }

@@ -1,20 +1,30 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, Modal } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { ActionButton, Badge, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
-import { getExerciseLoadLabel } from '@/domain/progression';
-import { getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
+import { getExerciseLoadLabel, getExercisePrescriptionWeight } from '@/domain/progression';
+import {
+  getCompletedTrainingDaysBeforeDayIndex,
+  getTodaySessionType,
+  getTrainingDayForCompletedCount,
+} from '@/domain/schedule';
 import { useAppState, WorkoutHistoryExercise, WorkoutHistoryRecord } from '@/state/appState';
-import { labColors, labRadius, labSpacing } from '@/theme/lab';
+import { labColors, labSpacing } from '@/theme/lab';
 import { ExerciseLog, ExerciseTemplate, ProgressionContext, SetLog } from '@/types/training';
 import { createInitialExerciseLogs, saveWorkoutSummary } from '@/state/workoutStore';
 
 export default function WorkoutScreen() {
 
-  const { activeProgram, workoutHistory, addWorkoutHistory, markCurrentWorkoutCompleted, updateExercise } = useAppState();
-  const day = activeProgram ? getTrainingDayForRollingIndex(activeProgram.plan, activeProgram.trainingDays) : null;
+  const { activeProgram, workoutHistory, addWorkoutHistory, syncWorkoutToBackend, markCurrentWorkoutCompleted, updateExercise } = useAppState();
+  const sessionType = activeProgram ? getTodaySessionType(activeProgram.plan) : 'training';
+  const completedTrainingDayCount = activeProgram
+    ? activeProgram.completedTrainingDayCount ?? getCompletedTrainingDaysBeforeDayIndex(activeProgram.plan)
+    : 0;
+  const day = activeProgram
+    ? getTrainingDayForCompletedCount(activeProgram.trainingDays, completedTrainingDayCount)
+    : null;
   const exercises = useMemo(
     () =>
       activeProgram && day
@@ -24,14 +34,56 @@ export default function WorkoutScreen() {
         : [],
     [activeProgram, day],
   );
-  const sessionType = activeProgram ? getTodaySessionType(activeProgram.plan) : 'training';
-  const [logs, setLogs] = useState<ExerciseLog[]>(() => createInitialExerciseLogs(exercises, sessionType, false));
+  const initialLogs = useMemo(
+    () => createInitialExerciseLogs(exercises, sessionType, false),
+    [exercises, sessionType],
+  );
+  const initialLogsKey = useMemo(
+    () =>
+      [
+        sessionType,
+        ...exercises.map((exercise) =>
+          [
+            exercise.id,
+            exercise.targetSets,
+            exercise.repMin,
+            exercise.repMax,
+            exercise.targetRpe,
+            exercise.startingWeight,
+            exercise.startingWeightLabel,
+            exercise.lastSuggestedWeight,
+            exercise.lastSuggestedRepTarget,
+            exercise.lastSuggestionType,
+          ].join(':'),
+        ),
+      ].join('|'),
+    [exercises, sessionType],
+  );
+  const [logsState, setLogsState] = useState<{ key: string; logs: ExerciseLog[] }>(() => ({
+    key: initialLogsKey,
+    logs: initialLogs,
+  }));
   const [restTimers, setRestTimers] = useState<Record<string, number>>({});
   const [activeTimer, setActiveTimer] = useState<{
     exerciseId: string;
     exerciseName: string;
     totalDuration: number;
   } | null>(null);
+
+  if (logsState.key !== initialLogsKey) {
+    setLogsState({
+      key: initialLogsKey,
+      logs: initialLogs,
+    });
+  }
+
+  const logs = logsState.key === initialLogsKey ? logsState.logs : initialLogs;
+  const setLogs = useCallback((updater: ExerciseLog[] | ((current: ExerciseLog[]) => ExerciseLog[])) => {
+    setLogsState((current) => ({
+      key: current.key,
+      logs: typeof updater === 'function' ? updater(current.logs) : updater,
+    }));
+  }, []);
 
   useEffect(() => {
     if (!Object.values(restTimers).some((seconds) => seconds > 0)) {
@@ -194,10 +246,11 @@ export default function WorkoutScreen() {
 
   function completeWorkout() {
     const contextsByExerciseId = buildProgressionContexts(exercises, workoutHistory);
-    const sessionType = getTodaySessionType(program.plan);
+    const plannedSessionType = getTodaySessionType(program.plan);
+    const completedSessionType = plannedSessionType === 'rest' ? 'training' : plannedSessionType;
     const historyId = `history-${Date.now()}`;
-    const summary = saveWorkoutSummary(historyId, logs, exercises, sessionType, contextsByExerciseId);
-    addWorkoutHistory({
+    const summary = saveWorkoutSummary(historyId, logs, exercises, completedSessionType, contextsByExerciseId);
+    const historyRecord = {
       id: historyId,
       planId: program.plan.id,
       dayName: trainingDay.name,
@@ -210,7 +263,8 @@ export default function WorkoutScreen() {
         pain: log.pain,
       })),
       summary,
-    });
+    };
+    addWorkoutHistory(historyRecord);
 
     // 将最新的进阶建议回写更新到对应的动作模板上
     summary.suggestions.forEach((suggestion) => {
@@ -230,7 +284,8 @@ export default function WorkoutScreen() {
       updateExercise(suggestion.exerciseTemplateId, updateData);
     });
 
-    markCurrentWorkoutCompleted(sessionType);
+    markCurrentWorkoutCompleted(completedSessionType);
+    syncWorkoutToBackend(historyRecord, completedSessionType, trainingDay.id);
     router.push(`/workout/${historyId}/summary`);
   }
 
@@ -252,7 +307,7 @@ export default function WorkoutScreen() {
         const isPain = log?.pain ?? false;
 
         const isDeload = sessionType === 'deload';
-        const baseWeight = exercise.lastSuggestedWeight !== undefined ? exercise.lastSuggestedWeight : exercise.startingWeight;
+        const baseWeight = getExercisePrescriptionWeight(exercise);
         const displaySets = isDeload ? Math.max(1, Math.ceil(exercise.targetSets * 0.5)) : exercise.targetSets;
         const displayWeight = baseWeight;
         const displayRpe = isDeload ? 6 : exercise.targetRpe;
@@ -330,6 +385,7 @@ export default function WorkoutScreen() {
               </View>
               {log?.sets.map((set) => {
                 const isSetCompleted = set.completed;
+                const prevSet = previousExercise?.sets[set.setIndex - 1];
                 return (
                   <View key={set.setIndex} style={[styles.setRow, isSetCompleted && styles.completedSetRow]}>
                     <Text style={[styles.setIndex, styles.setIndexColumn, isSetCompleted && styles.completedSetIndex]}>{set.setIndex}</Text>
@@ -337,16 +393,19 @@ export default function WorkoutScreen() {
                       value={set.weight}
                       onChange={(value) => updateSet(exercise.id, set.setIndex, { weight: value })}
                       editable={!isSetCompleted}
+                      subLabel={prevSet ? `${prevSet.weight}${exercise.weightUnit === 'plate' ? '片' : (exercise.weightUnit || 'kg')}` : '-'}
                     />
                     <SetInput
                       value={set.reps}
                       onChange={(value) => updateSet(exercise.id, set.setIndex, { reps: value })}
                       editable={!isSetCompleted}
+                      subLabel={prevSet ? `${prevSet.reps}次` : '-'}
                     />
                     <SetInput
                       value={set.rpe}
                       onChange={(value) => updateSet(exercise.id, set.setIndex, { rpe: value })}
                       editable={!isSetCompleted}
+                      subLabel={prevSet ? `@${prevSet.rpe}` : '-'}
                     />
                     <View style={styles.setActionColumn}>
                       <Pressable
@@ -466,21 +525,6 @@ function buildProgressionContexts(
   exercises: ExerciseTemplate[],
   workoutHistory: WorkoutHistoryRecord[],
 ): Record<string, ProgressionContext> {
-  // Find the latest recovery log
-  const lastRecoveryLog = workoutHistory.find((record) => record.isRecoveryLog);
-  // Find the latest training log
-  const lastTrainingLog = workoutHistory.find((record) => !record.isRecoveryLog);
-
-  // Check if the recovery log is newer than the last training log
-  let isFatigueHigh = false;
-  if (lastRecoveryLog) {
-    const recoveryIndex = workoutHistory.indexOf(lastRecoveryLog);
-    const trainingIndex = lastTrainingLog ? workoutHistory.indexOf(lastTrainingLog) : -1;
-    if (trainingIndex === -1 || recoveryIndex < trainingIndex) {
-      isFatigueHigh = lastRecoveryLog.fatigueLevel === 'high';
-    }
-  }
-
   return Object.fromEntries(
     exercises.map((exercise) => {
       const previousLogs = workoutHistory
@@ -492,7 +536,7 @@ function buildProgressionContexts(
           sets: historyExercise.sets,
         }));
 
-      return [exercise.id, { previousLogs, fatigueHigh: isFatigueHigh }];
+      return [exercise.id, { previousLogs }];
     }),
   );
 }
@@ -522,31 +566,51 @@ function formatTimer(seconds: number) {
   const restSeconds = seconds % 60;
   return `${minutes}:${String(restSeconds).padStart(2, '0')}`;
 }
-
 function SetInput({
   value,
   onChange,
   editable = true,
+  subLabel,
 }: {
   value: number;
   onChange: (value: number) => void;
   editable?: boolean;
+  subLabel?: string;
 }) {
+  const [isFocused, setIsFocused] = useState(false);
   return (
-    <TextInput
-      value={String(value)}
-      onChangeText={(text) => onChange(Number(text) || 0)}
-      keyboardType="decimal-pad"
-      selectTextOnFocus
-      editable={editable}
-      style={[styles.setInput, !editable && styles.setInputDisabled]}
-    />
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <TextInput
+        value={value === 0 ? '' : String(value)}
+        onChangeText={(text) => onChange(Number(text) || 0)}
+        keyboardType="decimal-pad"
+        selectTextOnFocus
+        editable={editable}
+        onFocus={() => setIsFocused(true)}
+        onBlur={() => setIsFocused(false)}
+        style={[
+          styles.setInput,
+          !editable && styles.setInputDisabled,
+          isFocused && styles.setInputFocused,
+        ]}
+      />
+      <Text style={styles.inputSubLabel}>{subLabel}</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   exercisePanel: {
     gap: labSpacing.md,
+    borderWidth: 2.5,
+    borderColor: '#000000',
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 4, height: 4 },
+    shadowRadius: 0,
+    elevation: 4,
   },
   exerciseHeader: {
     flexDirection: 'row',
@@ -583,13 +647,18 @@ const styles = StyleSheet.create({
   quickButton: {
     flex: 1,
     minHeight: 40,
-    borderRadius: labRadius.sm,
-    borderWidth: 1,
-    borderColor: labColors.border,
-    backgroundColor: labColors.surfaceElevated,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#000000',
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: labSpacing.sm,
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 2, height: 2 },
+    shadowRadius: 0,
+    elevation: 2,
   },
   quickButtonDisabled: {
     opacity: 0.48,
@@ -603,12 +672,12 @@ const styles = StyleSheet.create({
     color: labColors.muted,
   },
   tableShell: {
-    gap: 6,
-    padding: 8,
-    borderRadius: labRadius.md,
-    borderWidth: 1,
-    borderColor: labColors.border,
-    backgroundColor: labColors.surfaceElevated,
+    gap: 8,
+    padding: 10,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#000000',
+    backgroundColor: '#ECE9E2',
   },
   setHeader: {
     flexDirection: 'row',
@@ -631,7 +700,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   setIndex: {
-    color: labColors.greenDeep,
+    color: '#1B2E5B',
     fontSize: 16,
     fontWeight: '900',
     textAlign: 'center',
@@ -645,21 +714,37 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 48,
-    borderRadius: labRadius.sm,
-    borderWidth: 1,
-    borderColor: labColors.border,
-    backgroundColor: labColors.surface,
-    color: labColors.text,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#000000',
+    backgroundColor: '#FFFFFF',
+    color: '#1B2E5B',
     textAlign: 'center',
     fontSize: 17,
     fontWeight: '900',
   },
+  setInputFocused: {
+    backgroundColor: '#D1FA31',
+  },
+  setInputDisabled: {
+    backgroundColor: '#ECE9E2',
+    color: labColors.muted,
+    borderColor: '#000000',
+    opacity: 0.64,
+  },
+  inputSubLabel: {
+    color: labColors.muted,
+    fontSize: 10,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: 2,
+  },
   painActiveButton: {
-    borderColor: labColors.red,
-    backgroundColor: 'rgba(201, 77, 67, 0.08)',
+    borderColor: '#000000',
+    backgroundColor: '#FFA09E',
   },
   painActiveButtonText: {
-    color: labColors.red,
+    color: '#1B2E5B',
   },
   setActionColumn: {
     width: 44,
@@ -668,22 +753,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   checkbox: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    width: 30,
+    height: 30,
+    borderRadius: 8,
     borderWidth: 2,
-    borderColor: labColors.border,
+    borderColor: '#000000',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: labColors.surface,
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 1.5, height: 1.5 },
+    shadowRadius: 0,
+    elevation: 2,
   },
   checkboxUncompleted: {
-    borderColor: labColors.border,
-    backgroundColor: labColors.surface,
+    backgroundColor: '#FFFFFF',
   },
   checkboxCompleted: {
-    borderColor: labColors.green,
-    backgroundColor: labColors.green,
+    backgroundColor: '#D1FA31',
   },
   checkboxText: {
     fontSize: 14,
@@ -691,23 +778,17 @@ const styles = StyleSheet.create({
     color: 'transparent',
   },
   checkboxTextCompleted: {
-    color: labColors.black,
-  },
-  setInputDisabled: {
-    backgroundColor: labColors.surfaceElevated,
-    color: labColors.muted,
-    borderColor: 'transparent',
-    opacity: 0.64,
+    color: '#000000',
   },
   completedSetRow: {
-    opacity: 0.48,
+    opacity: 0.6,
   },
   completedSetIndex: {
     color: labColors.muted,
   },
   modalContainer: {
     flex: 1,
-    backgroundColor: 'rgba(16, 21, 16, 0.94)',
+    backgroundColor: 'rgba(27, 46, 91, 0.95)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -719,7 +800,7 @@ const styles = StyleSheet.create({
     gap: 32,
   },
   overlayLabel: {
-    color: labColors.muted,
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '900',
     textTransform: 'uppercase',
@@ -727,7 +808,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   overlayTimer: {
-    color: labColors.green,
+    color: '#D1FA31',
     fontSize: 56,
     fontWeight: '900',
     letterSpacing: 1,
@@ -751,15 +832,15 @@ const styles = StyleSheet.create({
   overlayButton: {
     width: 80,
     height: 48,
-    borderRadius: labRadius.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   overlayButtonText: {
-    color: labColors.surface,
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '900',
   },
@@ -771,26 +852,96 @@ const styles = StyleSheet.create({
   bottomBtn: {
     width: '100%',
     minHeight: 50,
-    borderRadius: labRadius.sm,
+    borderRadius: 25,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   minimizeBtn: {
-    borderWidth: 1,
-    borderColor: labColors.green,
     backgroundColor: 'transparent',
   },
   skipBtn: {
-    backgroundColor: 'rgba(201, 77, 67, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(201, 77, 67, 0.4)',
+    backgroundColor: '#FFA09E',
+    borderColor: '#000000',
   },
   bottomBtnText: {
-    color: labColors.green,
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '900',
   },
   skipBtnText: {
-    color: labColors.red,
+    color: '#1B2E5B',
+  },
+  rpeSelectorContainer: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 24,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2.5,
+    borderColor: '#000000',
+    borderRadius: 24,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 10,
+    zIndex: 999,
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 4, height: 4 },
+    shadowRadius: 0,
+    elevation: 6,
+  },
+  rpeSelectorHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  rpeSelectorTitle: {
+    color: '#1B2E5B',
+    fontSize: 12,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  rpeCloseBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#ECE9E2',
+    borderWidth: 1.5,
+    borderColor: '#000000',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rpeCloseBtnText: {
+    color: '#000000',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  rpeScroll: {
+    gap: 8,
+    paddingRight: 20,
+  },
+  rpePill: {
+    minWidth: 46,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#ECE9E2',
+    borderWidth: 1.5,
+    borderColor: '#000000',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    shadowColor: '#000000',
+    shadowOpacity: 1,
+    shadowOffset: { width: 1.5, height: 1.5 },
+    shadowRadius: 0,
+    elevation: 1,
+  },
+  rpePillText: {
+    color: '#1B2E5B',
+    fontSize: 15,
+    fontWeight: '900',
   },
 });

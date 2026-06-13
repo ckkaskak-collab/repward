@@ -8,6 +8,12 @@ import {
   SuggestionType,
 } from '@/types/training';
 
+type ParsedExerciseLoadInput = {
+  startingWeight: number;
+  startingWeightLabel?: string;
+  weightUnit?: 'kg' | 'lbs' | 'plate';
+};
+
 
 
 
@@ -22,19 +28,21 @@ export function calculateProgression(
   sessionType: SessionType = 'training',
   context: ProgressionContext = {},
 ): ProgressionSuggestion {
+  const prescribedWeight = getExercisePrescriptionWeight(exercise);
   const completedSets = log.sets.filter((set) => set.completed);
   if (completedSets.length === 0) {
-    return buildSuggestion(exercise, 'maintain', exercise.startingWeight, `${exercise.repMin}-${exercise.repMax}`, '本次没有完成的工作组，先保持原处方。');
+    return buildSuggestion(exercise, 'maintain', prescribedWeight, `${exercise.repMin}-${exercise.repMax}`, '本次没有完成的工作组，先保持原处方。');
   }
 
   const averageRpe = completedSets.reduce((sum, set) => sum + set.rpe, 0) / Math.max(completedSets.length, 1);
   const lowestReps = Math.min(...completedSets.map((set) => set.reps));
-  const highestWeight = Math.max(...completedSets.map((set) => set.weight), exercise.startingWeight);
+  const highestWeight = Math.max(...completedSets.map((set) => set.weight), prescribedWeight);
   const allSetsAtTop = completedSets.length >= exercise.targetSets && completedSets.every((set) => set.reps >= exercise.repMax);
   const rpeReasonable = averageRpe <= exercise.targetRpe + 0.5;
   const rpeTooHigh = averageRpe >= exercise.targetRpe + 1 || completedSets.some((set) => set.rpe >= 9.5);
   const veryHighRpe = averageRpe >= exercise.targetRpe + 1.5 || completedSets.some((set) => set.rpe >= 10);
-  const usesCustomLoad = Boolean(exercise.startingWeightLabel?.trim());
+  const label = exercise.startingWeightLabel?.trim();
+  const usesCustomLoad = Boolean(label && parseWeightLabel(label) === undefined);
   const currentStats = getLogStats(log);
   const previousStats = (context.previousLogs ?? []).map(getLogStats).filter((stats) => stats.completedSets > 0);
   const latestPrevious = previousStats[0];
@@ -170,13 +178,82 @@ export function getSuggestionLabel(type: SuggestionType) {
 }
 
 export function getExerciseLoadLabel(exercise: ExerciseTemplate) {
-  if (exercise.startingWeightLabel?.trim()) {
-    return exercise.startingWeightLabel.trim();
+  const customLoadLabel = getCustomLoadLabel(exercise);
+  if (customLoadLabel) {
+    return customLoadLabel;
   }
-  const currentWeight = exercise.lastSuggestedWeight !== undefined ? exercise.lastSuggestedWeight : exercise.startingWeight;
+
+  const currentWeight = getExercisePrescriptionWeight(exercise);
   const unit = exercise.weightUnit || 'kg';
+  if (currentWeight === undefined) {
+    return exercise.startingWeightLabel?.trim() || `0${unit}`;
+  }
   if (unit === 'plate') {
     return `${currentWeight}片`;
   }
   return `${currentWeight}${unit}`;
+}
+
+export function getExercisePrescriptionWeight(exercise: ExerciseTemplate) {
+  if (exercise.lastSuggestedWeight !== undefined) {
+    return exercise.lastSuggestedWeight;
+  }
+
+  const labelWeight = parseWeightLabel(exercise.startingWeightLabel);
+  if (labelWeight !== undefined) {
+    return labelWeight;
+  }
+
+  return exercise.startingWeight;
+}
+
+function parseWeightLabel(label?: string) {
+  const trimmed = label?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const match = trimmed.match(/^(\d+(?:\.\d+)?)/);
+  return match ? Number(match[1]) : undefined;
+}
+
+function getCustomLoadLabel(exercise: ExerciseTemplate) {
+  const label = exercise.startingWeightLabel?.trim();
+  if (!label || parseWeightLabel(label) !== undefined) {
+    return undefined;
+  }
+
+  return label;
+}
+
+export function parseExerciseLoadInput(text: string): ParsedExerciseLoadInput {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return { startingWeight: 0, startingWeightLabel: undefined };
+  }
+
+  const standardLoadMatch = trimmed.match(/^(\d+(?:\.\d+)?)(?:\s*(kg|kgs|千克|公斤|lb|lbs|磅|片))?$/i);
+  if (standardLoadMatch) {
+    const unitText = standardLoadMatch[2]?.toLowerCase();
+    const parsed: ParsedExerciseLoadInput = {
+      startingWeight: Number(standardLoadMatch[1]),
+      startingWeightLabel: undefined,
+    };
+
+    if (unitText === 'lb' || unitText === 'lbs' || unitText === '磅') {
+      parsed.weightUnit = 'lbs';
+    } else if (unitText === '片') {
+      parsed.weightUnit = 'plate';
+    } else if (unitText) {
+      parsed.weightUnit = 'kg';
+    }
+
+    return parsed;
+  }
+
+  const leadingWeight = parseWeightLabel(trimmed);
+  return {
+    startingWeight: leadingWeight ?? 0,
+    startingWeightLabel: text,
+  };
 }

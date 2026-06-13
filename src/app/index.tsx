@@ -2,9 +2,15 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ActionButton, Badge, DataRow, LabScreen, Metric, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { getExerciseLoadLabel } from '@/domain/progression';
-import { getNextTrainingPreview, getPlanRhythmLabel, getTodaySessionType, getTrainingDayForRollingIndex } from '@/domain/schedule';
+import {
+  getCompletedTrainingDaysBeforeDayIndex,
+  getNextTrainingDayForCompletedCount,
+  getPlanRhythmLabel,
+  getTodaySessionType,
+  getTrainingDayForCompletedCount,
+} from '@/domain/schedule';
 import { useAppState } from '@/state/appState';
-import { labColors, labRadius, labSpacing } from '@/theme/lab';
+import { labColors, labSpacing } from '@/theme/lab';
 
 export default function HomeScreen() {
   const { activeProgram } = useAppState();
@@ -13,26 +19,46 @@ export default function HomeScreen() {
     return (
       <LabScreen>
         <TopBar title="周期控制台" />
-        <Panel accent style={styles.emptyHero}>
-          <Text style={styles.emptyKicker}>BUILD YOUR SPLIT</Text>
-          <Text style={styles.emptyTitle}>你的增肌周期还没建立</Text>
-          <Text style={styles.emptyCopy}>先创建一个属于你的训练分化。你决定练什么，系统负责滚动安排、记录表现、判断下次怎么进阶。</Text>
-          <View style={styles.emptyActions}>
-            <ActionButton label="创建训练计划" href="/onboarding/plan-basics" />
-            <ActionButton label="查看示例计划" href="/example-plan" tone="ghost" />
-            <ActionButton label="了解 RPE / 减载 / 进阶规则" href="/education" tone="ghost" />
-          </View>
-        </Panel>
+        <View style={{ gap: 20, width: '100%', paddingBottom: 40 }}>
+          <Panel accent style={styles.emptyHero}>
+            <Text style={styles.emptyKicker}>打造你的训练基石</Text>
+            <Text style={styles.emptyTitle}>新建自定义计划</Text>
+            <Text style={styles.emptyCopy}>自主决定你的分化日、节奏与减载机制，系统会在此控制台滚动安排与记录。</Text>
+            <ActionButton label="开始创建计划" href="/onboarding/plan-basics" />
+          </Panel>
+
+          <Panel style={styles.cloneCard}>
+            <Text style={styles.cloneKicker}>快速开启</Text>
+            <Text style={styles.cloneTitle}>四分化训练计划</Text>
+            <Text style={styles.cloneCopy}>胸三头肩腹 / 背二头腿腹的四分化安排，可以先查看，再决定是否采用。</Text>
+            <ActionButton label="采用示例计划" href="/example-plan" tone="blue" />
+          </Panel>
+
+          <Panel style={styles.eduCard}>
+            <Text style={styles.eduKicker}>SCIENCE BASED</Text>
+            <Text style={styles.eduTitle}>科学进阶与减载指南</Text>
+            <Text style={styles.eduCopy}>了解如何利用 RPE 强度区间与保强度降容量的科学减载打破平台期。</Text>
+            <ActionButton label="阅读知识库" href="/education" tone="ghost" />
+          </Panel>
+        </View>
       </LabScreen>
     );
   }
 
   const { plan, trainingDays, exercises } = activeProgram;
   const sessionType = getTodaySessionType(plan);
-  const todayTemplate = getTrainingDayForRollingIndex(plan, trainingDays);
-  const nextTemplate = getNextTrainingPreview(plan, trainingDays);
-  const todayExercises = exercises.filter((exercise) => exercise.trainingDayTemplateId === todayTemplate.id);
   const isCompleted = activeProgram.completedDayIndex === plan.currentDayIndex;
+  const completedTrainingDayCount =
+    activeProgram.completedTrainingDayCount ?? getCompletedTrainingDaysBeforeDayIndex(plan);
+  const displayTrainingDayCount =
+    isCompleted && activeProgram.completedSessionType !== 'rest'
+      ? Math.max(0, completedTrainingDayCount - 1)
+      : completedTrainingDayCount;
+  const todayTemplate = getTrainingDayForCompletedCount(trainingDays, displayTrainingDayCount);
+  const nextTemplate = sessionType === 'rest'
+    ? getTrainingDayForCompletedCount(trainingDays, completedTrainingDayCount)
+    : getNextTrainingDayForCompletedCount(trainingDays, displayTrainingDayCount);
+  const todayExercises = exercises.filter((exercise) => exercise.trainingDayTemplateId === todayTemplate.id);
 
   const isDeload = sessionType === 'deload';
   const displaySets = (exercise: typeof exercises[0]) => isDeload
@@ -116,31 +142,81 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   emptyHero: {
-    minHeight: 318,
+    minHeight: 240,
     justifyContent: 'center',
+    gap: 12,
   },
   emptyKicker: {
-    color: labColors.greenDeep,
+    color: '#1B2E5B',
     fontSize: 12,
     fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
   emptyTitle: {
-    color: labColors.text,
-    fontSize: 28,
-    lineHeight: 34,
+    color: '#1B2E5B',
+    fontSize: 26,
     fontWeight: '900',
   },
   emptyCopy: {
-    color: labColors.soft,
+    color: '#47546D',
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 20,
     fontWeight: '700',
+    marginBottom: 8,
   },
-  emptyActions: {
-    gap: labSpacing.sm,
+  cloneCard: {
+    minHeight: 200,
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+  },
+  cloneKicker: {
+    color: '#64728C',
+    fontSize: 12,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  cloneTitle: {
+    color: '#1B2E5B',
+    fontSize: 22,
+    fontWeight: '900',
+  },
+  cloneCopy: {
+    color: '#47546D',
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  eduCard: {
+    minHeight: 180,
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+  },
+  eduKicker: {
+    color: '#64728C',
+    fontSize: 12,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  eduTitle: {
+    color: '#1B2E5B',
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  eduCopy: {
+    color: '#47546D',
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
+    marginBottom: 8,
   },
   hero: {
-    gap: labSpacing.lg,
+    gap: labSpacing.md,
   },
   heroHeader: {
     flexDirection: 'row',
@@ -149,7 +225,7 @@ const styles = StyleSheet.create({
     gap: labSpacing.md,
   },
   heroLabel: {
-    color: labColors.greenDeep,
+    color: '#1B2E5B',
     fontSize: 12,
     fontWeight: '900',
   },
@@ -160,14 +236,14 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     color: labColors.text,
-    fontSize: 32,
-    lineHeight: 38,
+    fontSize: 34,
+    lineHeight: 40,
     fontWeight: '900',
   },
   heroCopy: {
     color: labColors.soft,
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '700',
   },
   metricGrid: {
@@ -184,8 +260,8 @@ const styles = StyleSheet.create({
   nextPreview: {
     gap: 6,
     paddingLeft: labSpacing.md,
-    borderLeftWidth: 3,
-    borderLeftColor: labColors.green,
+    borderLeftWidth: 4,
+    borderLeftColor: '#1B2E5B',
   },
   nextCopy: {
     color: labColors.muted,
@@ -195,15 +271,15 @@ const styles = StyleSheet.create({
   },
   completedButton: {
     minHeight: 52,
-    borderRadius: labRadius.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(167, 209, 41, 0.55)',
-    backgroundColor: 'rgba(167, 209, 41, 0.16)',
+    borderRadius: 26,
+    borderWidth: 2.5,
+    borderColor: '#000000',
+    backgroundColor: '#D1FA31',
     justifyContent: 'center',
     alignItems: 'center',
   },
   completedButtonText: {
-    color: labColors.greenDeep,
+    color: '#000000',
     fontSize: 15,
     fontWeight: '900',
   },

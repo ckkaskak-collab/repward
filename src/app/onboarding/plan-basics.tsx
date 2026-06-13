@@ -1,12 +1,18 @@
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
 
 import { ActionButton, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { useAppState } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
-import { RhythmType } from '@/types/training';
 
 export default function PlanBasicsScreen() {
   const { draft, updateDraft } = useAppState();
+
+  useEffect(() => {
+    if (draft.deloadIntervalWeeks <= 0) {
+      updateDraft({ deloadIntervalWeeks: 6, cycleLengthWeeks: 6 });
+    }
+  }, [draft.deloadIntervalWeeks, updateDraft]);
 
   return (
     <LabScreen showBottomNav={false}>
@@ -15,14 +21,18 @@ export default function PlanBasicsScreen() {
       <Panel accent>
         <SectionTitle>基础设置</SectionTitle>
         <Field label="计划名称" value={draft.name} onChangeText={(name) => updateDraft({ name })} />
-        <OptionRow label="训练日数量" options={[3, 4, 5]} value={draft.splitCount} onChange={(splitCount) => updateDraft({ splitCount })} suffix="天" />
-        <RhythmRow value={draft.rhythmType} onChange={(rhythmType) => updateDraft({ rhythmType })} />
+        <SplitRow value={draft.splitCount} onChange={(splitCount) => updateDraft({ splitCount })} />
+        <RhythmRow
+          trainDays={draft.rhythmTrainDays ?? 2}
+          restDays={draft.rhythmRestDays ?? 1}
+          onChange={(patch) => updateDraft({ rhythmType: 'custom', ...patch })}
+        />
         <DeloadRow
-          value={draft.deloadIntervalWeeks}
+          value={draft.deloadIntervalWeeks > 0 ? draft.deloadIntervalWeeks : 6}
           onChange={(deloadIntervalWeeks) =>
             updateDraft({
               deloadIntervalWeeks,
-              cycleLengthWeeks: deloadIntervalWeeks > 0 ? deloadIntervalWeeks : draft.cycleLengthWeeks,
+              cycleLengthWeeks: deloadIntervalWeeks,
             })
           }
         />
@@ -42,52 +52,92 @@ function Field({ label, value, onChangeText }: { label: string; value: string; o
   );
 }
 
-function OptionRow({
-  label,
-  options,
-  value,
-  onChange,
-  suffix,
-}: {
-  label: string;
-  options: number[];
-  value: number;
-  onChange: (value: number) => void;
-  suffix: string;
-}) {
+function SplitRow({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const options = [
+    { value: 3, label: '三分化' },
+    { value: 4, label: '四分化' },
+    { value: 5, label: '五分化' },
+  ];
+
   return (
     <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
+      <Text style={styles.fieldLabel}>分化类型</Text>
       <View style={styles.chipRow}>
         {options.map((option) => (
-          <Chip key={option} active={value === option} label={`${option} ${suffix}`} onPress={() => onChange(option)} />
+          <Chip key={option.value} active={value === option.value} label={option.label} onPress={() => onChange(option.value)} />
         ))}
       </View>
     </View>
   );
 }
 
-function RhythmRow({ value, onChange }: { value: RhythmType; onChange: (value: RhythmType) => void }) {
+function RhythmRow({
+  trainDays,
+  restDays,
+  onChange,
+}: {
+  trainDays: number;
+  restDays: number;
+  onChange: (patch: { rhythmTrainDays?: number; rhythmRestDays?: number }) => void;
+}) {
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>训练节奏</Text>
-      <View style={styles.chipRow}>
-        <Chip active={value === 'train_2_rest_1'} label="练 2 休 1" onPress={() => onChange('train_2_rest_1')} />
-        <Chip active={value === 'train_3_rest_1'} label="练 3 休 1" onPress={() => onChange('train_3_rest_1')} />
+      <View style={styles.rhythmGrid}>
+        <RhythmNumberField label="练" value={trainDays} onChange={(rhythmTrainDays) => onChange({ rhythmTrainDays })} />
+        <RhythmNumberField label="休" value={restDays} onChange={(rhythmRestDays) => onChange({ rhythmRestDays })} />
       </View>
     </View>
   );
 }
 
+function RhythmNumberField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  return (
+    <View style={styles.rhythmField}>
+      <Text style={styles.rhythmLabel}>{label}</Text>
+      <TextInput
+        value={String(value)}
+        onChangeText={(text) => onChange(Math.max(1, Number(text) || 1))}
+        keyboardType="number-pad"
+        selectTextOnFocus
+        style={styles.rhythmValue}
+      />
+    </View>
+  );
+}
+
 function DeloadRow({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const options = [
+    { value: 4, label: '4 个循环 + 减载 1 个循环' },
+    { value: 5, label: '5 个循环 + 减载 1 个循环' },
+    { value: 6, label: '6 个循环 + 减载 1 个循环' },
+  ];
+  const selectedLabel = options.find((option) => option.value === value)?.label ?? options[2].label;
+
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>循环安排</Text>
-      <View style={styles.chipRow}>
-        <Chip active={value === 4} label="4 个循环 + 减载 1 个循环" onPress={() => onChange(4)} />
-        <Chip active={value === 6} label="6 个循环 + 减载 1 个循环" onPress={() => onChange(6)} />
-        <Chip active={value === 0} label="暂不设置" onPress={() => onChange(0)} />
-      </View>
+      <Pressable onPress={() => setExpanded((current) => !current)} style={styles.selectButton}>
+        <Text style={styles.selectIcon}>▼</Text>
+        <Text style={styles.selectText}>{selectedLabel}</Text>
+      </Pressable>
+      {expanded ? (
+        <View style={styles.selectMenu}>
+          {options.map((option) => (
+            <Pressable
+              key={option.value}
+              onPress={() => {
+                onChange(option.value);
+                setExpanded(false);
+              }}
+              style={[styles.selectOption, value === option.value && styles.selectOptionActive]}
+            >
+              <Text style={[styles.selectOptionText, value === option.value && styles.selectOptionTextActive]}>{option.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -134,8 +184,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: labSpacing.md,
   },
   chipActive: {
-    borderColor: labColors.green,
-    backgroundColor: 'rgba(184, 255, 61, 0.12)',
+    borderColor: labColors.border,
+    backgroundColor: labColors.rail,
   },
   chipText: {
     color: labColors.soft,
@@ -143,6 +193,76 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   chipTextActive: {
-    color: labColors.green,
+    color: '#FFFFFF',
+  },
+  rhythmGrid: {
+    flexDirection: 'row',
+    gap: labSpacing.sm,
+  },
+  rhythmField: {
+    flex: 1,
+    gap: 8,
+  },
+  rhythmLabel: {
+    color: labColors.muted,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  rhythmValue: {
+    minHeight: 48,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
+    color: labColors.text,
+    paddingHorizontal: labSpacing.md,
+    paddingVertical: 13,
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  selectButton: {
+    minHeight: 48,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: labSpacing.sm,
+    paddingHorizontal: labSpacing.md,
+  },
+  selectIcon: {
+    color: labColors.text,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  selectText: {
+    color: labColors.text,
+    fontSize: 15,
+    fontWeight: '900',
+    flexShrink: 1,
+  },
+  selectMenu: {
+    gap: 6,
+  },
+  selectOption: {
+    minHeight: 42,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
+    justifyContent: 'center',
+    paddingHorizontal: labSpacing.md,
+  },
+  selectOptionActive: {
+    backgroundColor: labColors.rail,
+  },
+  selectOptionText: {
+    color: labColors.soft,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  selectOptionTextActive: {
+    color: '#FFFFFF',
   },
 });

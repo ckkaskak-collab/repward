@@ -31,7 +31,7 @@ export default function ExamplePlanScreen() {
       <TopBar label="可直接采用" title="示例计划" action={<ActionButton label="返回" href="/" tone="ghost" />} />
 
       <Panel accent>
-        <SectionTitle>胸三头肩腹 / 背二头腿腹</SectionTitle>
+        <SectionTitle>背二头 / 肩腹肌 / 胸三头 / 腿腹</SectionTitle>
         <View style={styles.metrics}>
           <Metric label="分化" value={getSplitLabel(mockPlan.splitCount)} tone="blue" />
           <Metric label="节奏" value={getRhythmLabel(mockPlan.rhythmType)} tone="green" />

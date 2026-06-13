@@ -1,0 +1,9 @@
+create index exercise_logs_exercise_template_id_idx on public.exercise_logs(exercise_template_id);
+create index exercise_logs_user_id_idx on public.exercise_logs(user_id);
+create index exercise_templates_user_id_idx on public.exercise_templates(user_id);
+create index progression_suggestions_based_on_exercise_log_id_idx on public.progression_suggestions(based_on_exercise_log_id);
+create index progression_suggestions_user_id_idx on public.progression_suggestions(user_id);
+create index set_logs_user_id_idx on public.set_logs(user_id);
+create index training_day_templates_user_id_idx on public.training_day_templates(user_id);
+create index workout_sessions_training_day_template_id_idx on public.workout_sessions(training_day_template_id);
+create index workout_sessions_user_id_idx on public.workout_sessions(user_id);

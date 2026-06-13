@@ -1,11 +1,30 @@
-import { Alert, StyleSheet, Text, Platform, Pressable, View } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert, StyleSheet, Text, TextInput, Platform, Pressable, View } from 'react-native';
 
 import { ActionButton, DataRow, LabScreen, Panel, SectionTitle, TopBar } from '@/components/lab-ui';
 import { useAppState } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
 
 export default function SettingsScreen() {
-  const { activeProgram, advancePlan, resetProgramProgress, clearProgram, deleteActivePlanOnly } = useAppState();
+  const {
+    activeProgram,
+    advancePlan,
+    resetProgramProgress,
+    clearProgram,
+    deleteActivePlanOnly,
+    authEmail,
+    isBackendConfigured,
+    cloudSyncStatus,
+    cloudSyncMessage,
+    signInWithEmail,
+    signUpWithEmail,
+    resendConfirmationEmail,
+    signOutFromBackend,
+  } = useAppState();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
 
   function handleAdvance() {
     advancePlan();
@@ -84,6 +103,7 @@ export default function SettingsScreen() {
   function handleClearAllData() {
     const doDelete = () => {
       clearProgram();
+      router.replace('/');
       if (Platform.OS === 'web') {
         alert('所有数据（包含计划模板和历史记录）已被彻底清空，App 已恢复至初始状态。');
       } else {
@@ -114,13 +134,78 @@ export default function SettingsScreen() {
     }
   }
 
+  async function runAuthAction(action: 'sign-in' | 'sign-up' | 'resend-confirmation' | 'sign-out') {
+    if (authBusy) return;
+
+    setAuthBusy(true);
+    const result =
+      action === 'sign-in'
+        ? await signInWithEmail(email.trim(), password)
+        : action === 'sign-up'
+          ? await signUpWithEmail(email.trim(), password)
+          : action === 'resend-confirmation'
+            ? await resendConfirmationEmail(email.trim())
+          : await signOutFromBackend();
+    setAuthBusy(false);
+
+    if (!result.ok) {
+      if (Platform.OS === 'web') {
+        alert(result.message);
+      } else {
+        Alert.alert('操作失败', result.message);
+      }
+    }
+  }
+
   return (
     <LabScreen>
       <TopBar label="偏好设置" title="设置" />
 
       <Panel accent>
+        <SectionTitle>云端同步</SectionTitle>
+        <DataRow label="后端" value={isBackendConfigured ? 'Supabase 已配置' : '未配置'} />
+        <DataRow label="账号" value={authEmail ?? '未登录'} />
+        <DataRow label="同步" value={getSyncStatusLabel(cloudSyncStatus)} />
+        <Text style={styles.note}>{cloudSyncMessage}</Text>
+
+        {authEmail ? (
+          <ActionButton label={authBusy ? '处理中...' : '退出登录'} onPress={() => runAuthAction('sign-out')} tone="ghost" />
+        ) : (
+          <View style={styles.authForm}>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              placeholder="邮箱"
+              placeholderTextColor={labColors.muted}
+              style={styles.input}
+            />
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              autoCapitalize="none"
+              secureTextEntry
+              placeholder="密码"
+              placeholderTextColor={labColors.muted}
+              style={styles.input}
+            />
+            <View style={styles.authButtons}>
+              <View style={styles.authButton}>
+                <ActionButton label={authBusy ? '处理中...' : '登录'} onPress={() => runAuthAction('sign-in')} />
+              </View>
+              <View style={styles.authButton}>
+                <ActionButton label="注册" onPress={() => runAuthAction('sign-up')} tone="ghost" />
+              </View>
+            </View>
+            <ActionButton label="重发确认邮件" onPress={() => runAuthAction('resend-confirmation')} tone="ghost" />
+          </View>
+        )}
+      </Panel>
+
+      <Panel accent>
         <SectionTitle>本地原型状态</SectionTitle>
-        <DataRow label="后端" value="未接入" />
+        <DataRow label="后端" value={isBackendConfigured ? 'Supabase' : '未接入'} />
         <DataRow label="AI" value="未接入" />
         <DataRow label="当前计划" value={activeProgram ? activeProgram.plan.name : '未创建'} />
         <Text style={styles.note}>当前版本只做本地原型存储；数据会可靠保存在设备本地存储中（AsyncStorage），重新启动后不会丢失。</Text>
@@ -173,7 +258,37 @@ export default function SettingsScreen() {
   );
 }
 
+function getSyncStatusLabel(status: string) {
+  if (status === 'disabled') return '未配置';
+  if (status === 'signed_out') return '待登录';
+  if (status === 'ready') return '已就绪';
+  if (status === 'syncing') return '同步中';
+  if (status === 'synced') return '已同步';
+  return '异常';
+}
+
 const styles = StyleSheet.create({
+  authForm: {
+    gap: labSpacing.sm,
+  },
+  authButtons: {
+    flexDirection: 'row',
+    gap: labSpacing.sm,
+  },
+  authButton: {
+    flex: 1,
+  },
+  input: {
+    minHeight: 46,
+    borderRadius: labRadius.sm,
+    borderWidth: 1,
+    borderColor: labColors.border,
+    backgroundColor: labColors.surfaceElevated,
+    color: labColors.text,
+    paddingHorizontal: labSpacing.md,
+    fontSize: 14,
+    fontWeight: '800',
+  },
   note: {
     color: labColors.soft,
     fontSize: 13,

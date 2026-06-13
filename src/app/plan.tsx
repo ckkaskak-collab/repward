@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
     gap: labSpacing.sm,
   },
   caret: {
-    color: labColors.green,
+    color: labColors.text,
     fontSize: 13,
     fontWeight: '900',
   },
@@ -211,20 +211,21 @@ const styles = StyleSheet.create({
     minHeight: 42,
     justifyContent: 'center',
     paddingHorizontal: labSpacing.md,
-    backgroundColor: labColors.surfaceElevated,
-    borderBottomWidth: 1,
-    borderBottomColor: labColors.rail,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#000000',
   },
   menuItemActive: {
-    backgroundColor: 'rgba(167, 209, 41, 0.14)',
+    backgroundColor: '#D1FA31',
   },
   menuItemText: {
-    color: labColors.soft,
+    color: '#1B2E5B',
     fontSize: 13,
     fontWeight: '800',
   },
   menuItemTextActive: {
-    color: labColors.green,
+    color: '#000000',
+    fontWeight: '900',
   },
   deloadStatus: {
     gap: labSpacing.sm,

@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { getTodaySessionType, getTrainingDayForRollingIndex } from './schedule';
+import {
+  getTodaySessionType,
+  getRecentlyCompletedTrainingDayForCount,
+  getTrainingDayForCompletedCount,
+  getTrainingDayForRollingIndex,
+} from './schedule';
 import { TrainingPlan, TrainingDayTemplate } from '@/types/training';
 
 describe('schedule rules', () => {
@@ -55,6 +60,20 @@ describe('schedule rules', () => {
       const deloadPlan = { ...mockPlan, currentWeek: 5, currentDayIndex: 3 };
       expect(getTodaySessionType(deloadPlan)).toBe('rest');
     });
+
+    it('uses custom training and rest day counts', () => {
+      const customPlan = {
+        ...mockPlan,
+        rhythmType: 'custom' as const,
+        rhythmTrainDays: 4,
+        rhythmRestDays: 2,
+      };
+
+      expect(getTodaySessionType({ ...customPlan, currentDayIndex: 4 })).toBe('training');
+      expect(getTodaySessionType({ ...customPlan, currentDayIndex: 5 })).toBe('rest');
+      expect(getTodaySessionType({ ...customPlan, currentDayIndex: 6 })).toBe('rest');
+      expect(getTodaySessionType({ ...customPlan, currentDayIndex: 7 })).toBe('training');
+    });
   });
 
   describe('getTrainingDayForRollingIndex', () => {
@@ -68,6 +87,47 @@ describe('schedule rules', () => {
       expect(getTrainingDayForRollingIndex({ ...mockPlan, currentDayIndex: 4 }, mockTemplates).id).toBe('day-c');
       // Day 5 (Train): Day A
       expect(getTrainingDayForRollingIndex({ ...mockPlan, currentDayIndex: 5 }, mockTemplates).id).toBe('day-a');
+    });
+
+    it('can skip the template already consumed by training on a rest day', () => {
+      const fourDayTemplates: TrainingDayTemplate[] = [
+        ...mockTemplates,
+        { id: 'day-d', planId: 'mock-plan-id', name: '训练日 D', muscleGroups: ['肩'], orderIndex: 3 },
+      ];
+
+      expect(getTrainingDayForRollingIndex({ ...mockPlan, currentDayIndex: 3 }, fourDayTemplates).id).toBe('day-c');
+      expect(getTrainingDayForRollingIndex({ ...mockPlan, currentDayIndex: 3 }, fourDayTemplates, 3, 1).id).toBe('day-d');
+    });
+
+    it('moves to back day after chest is trained on a later rest day', () => {
+      const fourDayTemplates: TrainingDayTemplate[] = [
+        { id: 'day-chest', planId: 'mock-plan-id', name: '胸', muscleGroups: ['胸'], orderIndex: 0 },
+        { id: 'day-back', planId: 'mock-plan-id', name: '背', muscleGroups: ['背'], orderIndex: 1 },
+        { id: 'day-legs', planId: 'mock-plan-id', name: '腿', muscleGroups: ['腿'], orderIndex: 2 },
+        { id: 'day-shoulders', planId: 'mock-plan-id', name: '肩', muscleGroups: ['肩'], orderIndex: 3 },
+      ];
+
+      expect(getTodaySessionType({ ...mockPlan, currentDayIndex: 6 })).toBe('rest');
+      expect(getTrainingDayForRollingIndex({ ...mockPlan, currentDayIndex: 6 }, fourDayTemplates).id).toBe('day-chest');
+      expect(getTrainingDayForRollingIndex({ ...mockPlan, currentDayIndex: 6 }, fourDayTemplates, 6, 1).id).toBe('day-back');
+    });
+
+    it('keeps the next template after a rest-day workout and a compensating rest day', () => {
+      const templates: TrainingDayTemplate[] = [
+        { id: 'day-chest-triceps', planId: 'mock-plan-id', name: '胸三头', muscleGroups: ['胸', '三头'], orderIndex: 0 },
+        { id: 'day-legs-abs', planId: 'mock-plan-id', name: '腿腹', muscleGroups: ['腿', '腹'], orderIndex: 1 },
+        { id: 'day-back-biceps', planId: 'mock-plan-id', name: '背二头', muscleGroups: ['背', '二头'], orderIndex: 2 },
+      ];
+
+      let completedTrainingDayCount = 0;
+      expect(getTrainingDayForCompletedCount(templates, completedTrainingDayCount).id).toBe('day-chest-triceps');
+
+      completedTrainingDayCount += 1;
+      expect(getTrainingDayForCompletedCount(templates, completedTrainingDayCount).id).toBe('day-legs-abs');
+
+      // Recording recovery on the compensating rest day must not consume another training template.
+      expect(getTrainingDayForCompletedCount(templates, completedTrainingDayCount).id).toBe('day-legs-abs');
+      expect(getRecentlyCompletedTrainingDayForCount(templates, completedTrainingDayCount)?.id).toBe('day-chest-triceps');
     });
   });
 });
