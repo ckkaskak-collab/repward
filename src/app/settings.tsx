@@ -21,10 +21,12 @@ export default function SettingsScreen() {
     signUpWithEmail,
     resendConfirmationEmail,
     signOutFromBackend,
+    syncNow,
   } = useAppState();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
 
   function handleAdvance() {
     advancePlan();
@@ -71,6 +73,7 @@ export default function SettingsScreen() {
   function handleChangeSplit() {
     const doChange = () => {
       deleteActivePlanOnly();
+      router.replace('/onboarding/plan-basics');
       if (Platform.OS === 'web') {
         alert('当前计划已注销（已保留您过往的所有训练记录和历史日历），您现在可以重新创建计划并选择新的分化。');
       } else {
@@ -105,23 +108,23 @@ export default function SettingsScreen() {
       clearProgram();
       router.replace('/');
       if (Platform.OS === 'web') {
-        alert('所有数据（包含计划模板和历史记录）已被彻底清空，App 已恢复至初始状态。');
+        alert('这台设备上的计划和历史记录已清空，云端数据未被删除。');
       } else {
-        Alert.alert('重置成功', '所有数据（包含计划模板和历史记录）已被彻底清空，App 已恢复至初始状态。');
+        Alert.alert('本机已清空', '这台设备上的计划和历史记录已清空，云端数据未被删除。');
       }
     };
 
     if (Platform.OS === 'web') {
       const confirmed = window.confirm(
-        '确认彻底重置所有数据？\n\n警告：这会彻底删除您当前的周期计划、自定义动作模板以及所有历史训练日历与记录。此操作不可逆，将清空您所有的训练历史。'
+        '确认清空这台设备的数据？\n\n这会删除本机的周期计划、动作模板和历史记录，但不会删除云端数据。清空后不会自动恢复云端计划。'
       );
       if (confirmed) {
         doDelete();
       }
     } else {
       Alert.alert(
-        '确认彻底重置所有数据',
-        '警告：这会彻底删除您当前的周期计划、自定义动作模板以及所有历史训练日历与记录。此操作不可逆，将清空您所有的训练历史。',
+        '确认清空本机数据',
+        '这会删除本机的周期计划、动作模板和历史记录，但不会删除云端数据。清空后不会自动恢复云端计划。',
         [
           { text: '取消', style: 'cancel' },
           {
@@ -157,6 +160,20 @@ export default function SettingsScreen() {
     }
   }
 
+  async function handleSyncNow() {
+    if (syncBusy) return;
+    setSyncBusy(true);
+    const result = await syncNow();
+    setSyncBusy(false);
+    if (!result.ok) {
+      if (Platform.OS === 'web') {
+        alert(result.message);
+      } else {
+        Alert.alert('同步失败', result.message);
+      }
+    }
+  }
+
   return (
     <LabScreen>
       <TopBar label="偏好设置" title="设置" />
@@ -169,7 +186,14 @@ export default function SettingsScreen() {
         <Text style={styles.note}>{cloudSyncMessage}</Text>
 
         {authEmail ? (
-          <ActionButton label={authBusy ? '处理中...' : '退出登录'} onPress={() => runAuthAction('sign-out')} tone="ghost" />
+          <View style={styles.authForm}>
+            <ActionButton
+              label={syncBusy ? '同步中...' : '立即同步'}
+              onPress={handleSyncNow}
+              tone="blue"
+            />
+            <ActionButton label={authBusy ? '处理中...' : '退出登录'} onPress={() => runAuthAction('sign-out')} tone="ghost" />
+          </View>
         ) : (
           <View style={styles.authForm}>
             <TextInput
@@ -204,11 +228,11 @@ export default function SettingsScreen() {
       </Panel>
 
       <Panel accent>
-        <SectionTitle>本地原型状态</SectionTitle>
+        <SectionTitle>数据状态</SectionTitle>
         <DataRow label="后端" value={isBackendConfigured ? 'Supabase' : '未接入'} />
         <DataRow label="AI" value="未接入" />
         <DataRow label="当前计划" value={activeProgram ? activeProgram.plan.name : '未创建'} />
-        <Text style={styles.note}>当前版本只做本地原型存储；数据会可靠保存在设备本地存储中（AsyncStorage），重新启动后不会丢失。</Text>
+        <Text style={styles.note}>训练数据会保存在本机；登录后可同步账号快照，在手机和电脑间恢复。</Text>
       </Panel>
 
       {activeProgram ? (
@@ -217,7 +241,7 @@ export default function SettingsScreen() {
             <SectionTitle>数据管理</SectionTitle>
             
             <Text style={styles.note}>
-              1. **重置当前计划（清空历史）**：
+              1. 重置当前计划（清空历史）：
               清空历史训练记录，并将计划重置回第 1 循环第 1 天。这会【保留】您现有的动作模板和分化结构，无需重新创建。
             </Text>
             <ActionButton label="重置当前计划并清空历史" onPress={handleResetProgress} tone="ghost" />
@@ -225,7 +249,7 @@ export default function SettingsScreen() {
             <View style={styles.divider} />
 
             <Text style={styles.note}>
-              2. **更换训练分化（保留历史）**：
+              2. 更换训练分化（保留历史）：
               注销当前计划模板并返回创建计划流程（可重新选择 3/4/5 分化并配置新动作）。这会【保留】您过往所有的训练记录与日历。
             </Text>
             <ActionButton label="更换训练分化 (保留历史)" onPress={handleChangeSplit} tone="blue" />
@@ -233,8 +257,8 @@ export default function SettingsScreen() {
             <View style={styles.divider} />
 
             <Text style={styles.note}>
-              3. **彻底重置所有数据**：
-              删除当前周期计划、动作模板，并彻底清空所有的训练历史记录与日历，恢复至 App 初始状态。
+              3. 清空本机数据：
+              删除这台设备上的计划、动作模板和训练历史。云端数据不会被删除，也不会自动恢复到本机。
             </Text>
             <Pressable
               onPress={handleClearAllData}
@@ -243,7 +267,7 @@ export default function SettingsScreen() {
                 { transform: [{ scale: pressed ? 0.98 : 1 }] },
               ]}
             >
-              <Text style={styles.buttonDestructiveText}>彻底重置所有数据并删除计划</Text>
+              <Text style={styles.buttonDestructiveText}>清空这台设备的数据</Text>
             </Pressable>
           </Panel>
 
@@ -262,8 +286,10 @@ function getSyncStatusLabel(status: string) {
   if (status === 'disabled') return '未配置';
   if (status === 'signed_out') return '待登录';
   if (status === 'ready') return '已就绪';
+  if (status === 'dirty') return '待同步';
   if (status === 'syncing') return '同步中';
   if (status === 'synced') return '已同步';
+  if (status === 'conflict') return '需要选择';
   return '异常';
 }
 

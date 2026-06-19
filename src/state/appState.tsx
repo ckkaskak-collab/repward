@@ -1,4 +1,4 @@
-import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { User } from '@supabase/supabase-js';
@@ -10,6 +10,16 @@ import {
   getTrainingDayForCompletedCount,
 } from '@/domain/schedule';
 import { getSupabaseAuthRedirectUrl, isSupabaseConfigured, supabase, testSupabaseConnection } from '@/lib/supabase';
+import {
+  CloudSnapshotRow,
+  CloudSnapshotState,
+  decideInitialSync,
+  hasSnapshotData,
+  isSnapshotSchemaSupported,
+  SNAPSHOT_SCHEMA_VERSION,
+  summarizeSnapshot,
+  SyncSummary,
+} from '@/state/cloudSnapshot';
 import { labColors } from '@/theme/lab';
 import { ExerciseTemplate, RhythmType, SessionType, SetLog, TrainingDayTemplate, TrainingPlan, WorkoutSummary } from '@/types/training';
 
@@ -76,15 +86,26 @@ export type DraftExercise = {
 
 export type OnboardingDraft = CreatePlanInput;
 
+type AppSnapshotState = CloudSnapshotState<ActiveProgram, WorkoutHistoryRecord>;
+
+export type SyncConflict = {
+  local: SyncSummary;
+  cloud: SyncSummary;
+  cloudState: AppSnapshotState;
+  cloudRevision: number;
+};
+
 type AppStateValue = {
   activeProgram: ActiveProgram | null;
   workoutHistory: WorkoutHistoryRecord[];
   draft: OnboardingDraft;
   authUser: User | null;
   authEmail: string | null;
+  authReady: boolean;
   isBackendConfigured: boolean;
-  cloudSyncStatus: 'disabled' | 'signed_out' | 'ready' | 'syncing' | 'synced' | 'error';
+  cloudSyncStatus: 'disabled' | 'signed_out' | 'ready' | 'dirty' | 'syncing' | 'synced' | 'conflict' | 'error';
   cloudSyncMessage: string;
+  syncConflict: SyncConflict | null;
   updateDraft: (patch: Partial<OnboardingDraft>) => void;
   updateDayName: (index: number, name: string) => void;
   updateDraftExercise: (dayIndex: number, exerciseIndex: number, patch: Partial<DraftExercise>) => void;
@@ -114,6 +135,9 @@ type AppStateValue = {
   signUpWithEmail: (email: string, password: string) => Promise<{ ok: boolean; message: string }>;
   resendConfirmationEmail: (email: string) => Promise<{ ok: boolean; message: string }>;
   signOutFromBackend: () => Promise<{ ok: boolean; message: string }>;
+  syncNow: () => Promise<{ ok: boolean; message: string }>;
+  useLocalSnapshot: () => Promise<{ ok: boolean; message: string }>;
+  useCloudSnapshot: () => Promise<{ ok: boolean; message: string }>;
   dateOffset: number;
   getTodayDate: () => Date;
 };
@@ -123,6 +147,11 @@ const ACTIVE_PROGRAM_STORAGE_KEY = 'fitness-app.active-program.v0';
 const DRAFT_STORAGE_KEY = 'fitness-app.onboarding-draft.v0';
 const WORKOUT_HISTORY_STORAGE_KEY = 'fitness-app.workout-history.v0';
 const DATE_OFFSET_STORAGE_KEY = 'fitness-app.date-offset.v0';
+const CLOUD_RESTORE_BLOCKED_USER_STORAGE_KEY = 'fitness-app.cloud-restore-blocked-user.v0';
+const OWNER_USER_STORAGE_KEY = 'fitness-app.owner-user.v1';
+const LAST_SYNCED_REVISION_STORAGE_KEY = 'fitness-app.last-synced-revision.v1';
+const LOCAL_DIRTY_STORAGE_KEY = 'fitness-app.local-dirty.v1';
+const LOCAL_UPDATED_AT_STORAGE_KEY = 'fitness-app.local-updated-at.v1';
 
 const defaultExercise: DraftExercise = {
   name: '',
@@ -164,25 +193,69 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   const [workoutHistory, setWorkoutHistory] = useState<WorkoutHistoryRecord[]>([]);
   const [dateOffset, setDateOffset] = useState<number>(0);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [cloudRestoreBlockedUserId, setCloudRestoreBlockedUserId] = useState<string | null>(null);
+  const [ownerUserId, setOwnerUserId] = useState<string | null>(null);
+  const [lastSyncedRevision, setLastSyncedRevision] = useState<number | null>(null);
+  const [localDirty, setLocalDirty] = useState(false);
+  const [localUpdatedAt, setLocalUpdatedAt] = useState(() => new Date().toISOString());
+  const [syncConflict, setSyncConflict] = useState<SyncConflict | null>(null);
+  const [autoSyncRequested, setAutoSyncRequested] = useState(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<AppStateValue['cloudSyncStatus']>(
     isSupabaseConfigured ? 'signed_out' : 'disabled',
   );
   const [cloudSyncMessage, setCloudSyncMessage] = useState(
     isSupabaseConfigured ? '已连接 Supabase，登录后可同步数据。' : 'Supabase 环境变量未配置。',
   );
+  const activeProgramRef = useRef(activeProgram);
+  const workoutHistoryRef = useRef(workoutHistory);
+  const ownerUserIdRef = useRef(ownerUserId);
+  const lastSyncedRevisionRef = useRef(lastSyncedRevision);
+  const localDirtyRef = useRef(localDirty);
+  const localUpdatedAtRef = useRef(localUpdatedAt);
+  const syncInitializedUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    activeProgramRef.current = activeProgram;
+    workoutHistoryRef.current = workoutHistory;
+    ownerUserIdRef.current = ownerUserId;
+    lastSyncedRevisionRef.current = lastSyncedRevision;
+    localDirtyRef.current = localDirty;
+    localUpdatedAtRef.current = localUpdatedAt;
+  }, [activeProgram, lastSyncedRevision, localDirty, localUpdatedAt, ownerUserId, workoutHistory]);
 
   useEffect(() => {
     async function loadStoredData() {
       try {
-        const [activeProgramRaw, draftRaw, workoutHistoryRaw, dateOffsetRaw] = await Promise.all([
+        const [
+          activeProgramRaw,
+          draftRaw,
+          workoutHistoryRaw,
+          dateOffsetRaw,
+          cloudRestoreBlockedUserRaw,
+          ownerUserRaw,
+          lastSyncedRevisionRaw,
+          localDirtyRaw,
+          localUpdatedAtRaw,
+        ] = await Promise.all([
           AsyncStorage.getItem(ACTIVE_PROGRAM_STORAGE_KEY),
           AsyncStorage.getItem(DRAFT_STORAGE_KEY),
           AsyncStorage.getItem(WORKOUT_HISTORY_STORAGE_KEY),
           AsyncStorage.getItem(DATE_OFFSET_STORAGE_KEY),
+          AsyncStorage.getItem(CLOUD_RESTORE_BLOCKED_USER_STORAGE_KEY),
+          AsyncStorage.getItem(OWNER_USER_STORAGE_KEY),
+          AsyncStorage.getItem(LAST_SYNCED_REVISION_STORAGE_KEY),
+          AsyncStorage.getItem(LOCAL_DIRTY_STORAGE_KEY),
+          AsyncStorage.getItem(LOCAL_UPDATED_AT_STORAGE_KEY),
         ]);
 
         const parsedOffset = dateOffsetRaw ? (Number(dateOffsetRaw) || 0) : 0;
         setDateOffset(parsedOffset);
+        setCloudRestoreBlockedUserId(cloudRestoreBlockedUserRaw);
+        setOwnerUserId(ownerUserRaw);
+        setLastSyncedRevision(lastSyncedRevisionRaw ? Number(lastSyncedRevisionRaw) : null);
+        setLocalDirty(localDirtyRaw === 'true');
+        setLocalUpdatedAt(localUpdatedAtRaw || new Date().toISOString());
 
         const parsedWorkoutHistory = workoutHistoryRaw ? JSON.parse(workoutHistoryRaw) as WorkoutHistoryRecord[] : [];
 
@@ -216,12 +289,14 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       if (!result.ok) {
         setCloudSyncStatus(isSupabaseConfigured ? 'error' : 'disabled');
         setCloudSyncMessage(result.error);
+        setAuthReady(true);
         return;
       }
       const user = result.session?.user ?? null;
       setAuthUser(user);
       setCloudSyncStatus(user ? 'ready' : 'signed_out');
       setCloudSyncMessage(user ? '已登录，创建计划会同步到 Supabase。' : '已连接 Supabase，请先登录。');
+      setAuthReady(true);
     });
 
     if (!supabase) {
@@ -232,9 +307,11 @@ export function AppStateProvider({ children }: PropsWithChildren) {
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const user = session?.user ?? null;
+      syncInitializedUserIdRef.current = null;
+      setSyncConflict(null);
       setAuthUser(user);
       setCloudSyncStatus(user ? 'ready' : 'signed_out');
-      setCloudSyncMessage(user ? '已登录，创建计划会同步到 Supabase。' : '已退出登录。');
+      setCloudSyncMessage(user ? '已登录，正在检查账号数据。' : '已退出登录。');
     });
 
     return () => {
@@ -242,42 +319,6 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       listener.subscription.unsubscribe();
     };
   }, []);
-
-  useEffect(() => {
-    if (!isLoaded || !authUser || activeProgram) return;
-
-    let cancelled = false;
-    Promise.resolve().then(() => {
-      if (cancelled) return;
-      setCloudSyncStatus('syncing');
-      setCloudSyncMessage('正在从 Supabase 恢复账号数据...');
-    });
-
-    restoreUserDataFromSupabase(authUser.id)
-      .then((restored) => {
-        if (cancelled) return;
-
-        if (!restored) {
-          setCloudSyncStatus('ready');
-          setCloudSyncMessage('已登录，当前账号还没有云端训练计划。');
-          return;
-        }
-
-        setActiveProgram(restored.program);
-        setWorkoutHistory(restored.history);
-        setCloudSyncStatus('synced');
-        setCloudSyncMessage('已从 Supabase 恢复训练计划和历史记录。');
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setCloudSyncStatus('error');
-        setCloudSyncMessage(error instanceof Error ? error.message : '恢复云端数据失败。');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeProgram, authUser, isLoaded]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -318,6 +359,39 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   }, [dateOffset, isLoaded]);
 
   useEffect(() => {
+    if (!isLoaded) return;
+
+    if (cloudRestoreBlockedUserId) {
+      AsyncStorage.setItem(CLOUD_RESTORE_BLOCKED_USER_STORAGE_KEY, cloudRestoreBlockedUserId).catch((err) => {
+        console.error('Failed to save cloud restore block', err);
+      });
+    } else {
+      AsyncStorage.removeItem(CLOUD_RESTORE_BLOCKED_USER_STORAGE_KEY).catch((err) => {
+        console.error('Failed to remove cloud restore block', err);
+      });
+    }
+  }, [cloudRestoreBlockedUserId, isLoaded]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    const writes = [
+      ownerUserId
+        ? AsyncStorage.setItem(OWNER_USER_STORAGE_KEY, ownerUserId)
+        : AsyncStorage.removeItem(OWNER_USER_STORAGE_KEY),
+      lastSyncedRevision === null
+        ? AsyncStorage.removeItem(LAST_SYNCED_REVISION_STORAGE_KEY)
+        : AsyncStorage.setItem(LAST_SYNCED_REVISION_STORAGE_KEY, String(lastSyncedRevision)),
+      AsyncStorage.setItem(LOCAL_DIRTY_STORAGE_KEY, String(localDirty)),
+      AsyncStorage.setItem(LOCAL_UPDATED_AT_STORAGE_KEY, localUpdatedAt),
+    ];
+
+    Promise.all(writes).catch((error) => {
+      console.error('Failed to save cloud sync metadata', error);
+    });
+  }, [isLoaded, lastSyncedRevision, localDirty, localUpdatedAt, ownerUserId]);
+
+  useEffect(() => {
     if (!isLoaded || !activeProgram) return;
 
     const today = getTodayDateWithOffset(dateOffset);
@@ -337,6 +411,396 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateOffset, isLoaded]);
+
+  const markLocalDirty = useCallback((requestAutoSync = false) => {
+    const now = new Date().toISOString();
+    localDirtyRef.current = true;
+    localUpdatedAtRef.current = now;
+    setLocalDirty(true);
+    setLocalUpdatedAt(now);
+    if (authUser) {
+      ownerUserIdRef.current = authUser.id;
+      setOwnerUserId(authUser.id);
+      if (!syncConflict) {
+        setCloudSyncStatus('dirty');
+        setCloudSyncMessage('本机有尚未同步的修改。');
+      }
+    }
+    if (requestAutoSync) {
+      setAutoSyncRequested(true);
+    }
+  }, [authUser, syncConflict]);
+
+  const applyCloudState = useCallback((
+    state: AppSnapshotState,
+    userId: string,
+    revision: number,
+    message = '已使用云端数据。',
+  ) => {
+    activeProgramRef.current = state.activeProgram;
+    workoutHistoryRef.current = state.workoutHistory;
+    ownerUserIdRef.current = userId;
+    lastSyncedRevisionRef.current = revision;
+    localDirtyRef.current = false;
+    localUpdatedAtRef.current = new Date().toISOString();
+    setActiveProgram(state.activeProgram);
+    setWorkoutHistory(state.workoutHistory);
+    setOwnerUserId(userId);
+    setLastSyncedRevision(revision);
+    setLocalDirty(false);
+    setLocalUpdatedAt(localUpdatedAtRef.current);
+    setCloudRestoreBlockedUserId(null);
+    setSyncConflict(null);
+    setCloudSyncStatus('synced');
+    setCloudSyncMessage(message);
+  }, []);
+
+  const showSyncConflict = useCallback((localState: AppSnapshotState, cloudRow: CloudSnapshotRow<AppSnapshotState>) => {
+    const conflict = {
+      local: summarizeSnapshot(
+        localState,
+        localUpdatedAtRef.current,
+        lastSyncedRevisionRef.current ?? 0,
+      ),
+      cloud: summarizeSnapshot(cloudRow.state, cloudRow.updated_at, cloudRow.revision),
+      cloudState: cloudRow.state,
+      cloudRevision: cloudRow.revision,
+    };
+    setSyncConflict(conflict);
+    setCloudSyncStatus('conflict');
+    setCloudSyncMessage('本机和云端都有不同修改，请选择保留哪一份。');
+  }, []);
+
+  const uploadSnapshot = useCallback(async (
+    userId: string,
+    expectedRevision: number | null,
+  ): Promise<{ ok: boolean; message: string }> => {
+    if (!supabase) {
+      return { ok: false, message: 'Supabase 环境变量未配置。' };
+    }
+
+    let state: AppSnapshotState = {
+      activeProgram: activeProgramRef.current,
+      workoutHistory: workoutHistoryRef.current,
+    };
+
+    if (state.activeProgram && !state.activeProgram.plan.remoteId) {
+      const syncedProgram = await saveProgramToSupabase(state.activeProgram, userId);
+      state = { ...state, activeProgram: syncedProgram };
+      activeProgramRef.current = syncedProgram;
+      setActiveProgram(syncedProgram);
+    }
+
+    setCloudSyncStatus('syncing');
+    setCloudSyncMessage('正在同步账号状态...');
+
+    const now = new Date().toISOString();
+    if (expectedRevision === null) {
+      const { data, error } = await supabase
+        .from('app_state_snapshots')
+        .insert({
+          user_id: userId,
+          state,
+          schema_version: SNAPSHOT_SCHEMA_VERSION,
+          revision: 1,
+          updated_at: now,
+        })
+        .select('user_id, state, schema_version, revision, updated_at')
+        .single();
+
+      if (error) {
+        const current = await fetchCloudSnapshot(userId);
+        if (current) {
+          showSyncConflict(state, current);
+          return { ok: false, message: '云端数据刚刚发生变化，请先选择保留哪一份。' };
+        }
+        throw error;
+      }
+
+      const row = parseCloudSnapshotRow(data);
+      applyCloudState(state, userId, row.revision, '本机数据已上传并绑定当前账号。');
+      return { ok: true, message: '本机数据已上传并绑定当前账号。' };
+    }
+
+    const nextRevision = expectedRevision + 1;
+    const { data, error } = await supabase
+      .from('app_state_snapshots')
+      .update({
+        state,
+        schema_version: SNAPSHOT_SCHEMA_VERSION,
+        revision: nextRevision,
+        updated_at: now,
+      })
+      .eq('user_id', userId)
+      .eq('revision', expectedRevision)
+      .select('user_id, state, schema_version, revision, updated_at')
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data) {
+      const current = await fetchCloudSnapshot(userId);
+      if (current) {
+        showSyncConflict(state, current);
+        return { ok: false, message: '云端数据已被另一台设备更新，请先选择保留哪一份。' };
+      }
+      throw new Error('云端快照不存在，请重新登录后再试。');
+    }
+
+    const row = parseCloudSnapshotRow(data);
+    applyCloudState(state, userId, row.revision, '账号状态已同步。');
+    return { ok: true, message: '账号状态已同步。' };
+  }, [applyCloudState, showSyncConflict]);
+
+  const syncNow = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const user = authUser;
+    if (!user) {
+      return { ok: false, message: '请先登录账号。' };
+    }
+
+    const localState: AppSnapshotState = {
+      activeProgram: activeProgramRef.current,
+      workoutHistory: workoutHistoryRef.current,
+    };
+
+    if (ownerUserIdRef.current && ownerUserIdRef.current !== user.id) {
+      const message = '本机数据属于另一个账号，已停止上传。';
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(message);
+      return { ok: false, message };
+    }
+
+    if (cloudRestoreBlockedUserId === user.id && !hasSnapshotData(localState)) {
+      const message = '本机数据为空。若要恢复，请重新登录后选择使用云端数据。';
+      setCloudSyncStatus('ready');
+      setCloudSyncMessage(message);
+      return { ok: false, message };
+    }
+
+    try {
+      const cloudRow = await fetchCloudSnapshot(user.id);
+      if (cloudRow && !isSnapshotSchemaSupported(cloudRow.schema_version)) {
+        throw new Error(`云端数据版本 ${cloudRow.schema_version} 暂不受支持，本机数据未被覆盖。`);
+      }
+
+      const expectedRevision = lastSyncedRevisionRef.current;
+      if (cloudRow && expectedRevision !== cloudRow.revision) {
+        showSyncConflict(localState, cloudRow);
+        return { ok: false, message: '云端数据版本已变化，请先选择保留哪一份。' };
+      }
+      if (!cloudRow && expectedRevision !== null) {
+        lastSyncedRevisionRef.current = null;
+        setLastSyncedRevision(null);
+      }
+      if (cloudRow && !localDirtyRef.current) {
+        setCloudSyncStatus('synced');
+        setCloudSyncMessage('本机数据与云端一致。');
+        return { ok: true, message: '本机数据与云端一致。' };
+      }
+      if (!cloudRow && !hasSnapshotData(localState)) {
+        ownerUserIdRef.current = user.id;
+        setOwnerUserId(user.id);
+        setCloudSyncStatus('ready');
+        setCloudSyncMessage('当前账号还没有训练数据。');
+        return { ok: true, message: '当前账号还没有训练数据。' };
+      }
+
+      ownerUserIdRef.current = user.id;
+      setOwnerUserId(user.id);
+      return await uploadSnapshot(user.id, cloudRow?.revision ?? null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '同步账号状态失败。';
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(message);
+      return { ok: false, message };
+    }
+  }, [authUser, cloudRestoreBlockedUserId, showSyncConflict, uploadSnapshot]);
+
+  const useLocalSnapshot = useCallback(async () => {
+    const user = authUser;
+    const conflict = syncConflict;
+    if (!user || !conflict) {
+      return { ok: false, message: '当前没有需要处理的数据冲突。' };
+    }
+
+    try {
+      const latestCloud = await fetchCloudSnapshot(user.id);
+      if (!latestCloud || latestCloud.revision !== conflict.cloudRevision) {
+        if (latestCloud) {
+          showSyncConflict({
+            activeProgram: activeProgramRef.current,
+            workoutHistory: workoutHistoryRef.current,
+          }, latestCloud);
+        }
+        return { ok: false, message: '云端数据再次变化，请重新确认。' };
+      }
+      ownerUserIdRef.current = user.id;
+      setOwnerUserId(user.id);
+      lastSyncedRevisionRef.current = latestCloud.revision;
+      setLastSyncedRevision(latestCloud.revision);
+      return await uploadSnapshot(user.id, latestCloud.revision);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '使用本机数据失败。';
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(message);
+      return { ok: false, message };
+    }
+  }, [authUser, showSyncConflict, syncConflict, uploadSnapshot]);
+
+  const useCloudSnapshot = useCallback(async () => {
+    const user = authUser;
+    const conflict = syncConflict;
+    if (!user || !conflict) {
+      return { ok: false, message: '当前没有需要处理的数据冲突。' };
+    }
+
+    try {
+      const latestCloud = await fetchCloudSnapshot(user.id);
+      if (!latestCloud) {
+        return { ok: false, message: '云端数据已不存在，请重新同步。' };
+      }
+      if (!isSnapshotSchemaSupported(latestCloud.schema_version)) {
+        throw new Error(`云端数据版本 ${latestCloud.schema_version} 暂不受支持，本机数据未被覆盖。`);
+      }
+      applyCloudState(latestCloud.state, user.id, latestCloud.revision, '已使用最新云端数据。');
+      return { ok: true, message: '已使用最新云端数据。' };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '使用云端数据失败。';
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(message);
+      return { ok: false, message };
+    }
+  }, [applyCloudState, authUser, syncConflict]);
+
+  useEffect(() => {
+    if (!isLoaded || !authReady || !authUser) return;
+    if (syncInitializedUserIdRef.current === authUser.id) return;
+    syncInitializedUserIdRef.current = authUser.id;
+
+    let cancelled = false;
+    const userId = authUser.id;
+
+    async function initializeSync() {
+      setCloudSyncStatus('syncing');
+      setCloudSyncMessage('正在检查本机和云端数据...');
+
+      let localState: AppSnapshotState = {
+        activeProgram: activeProgramRef.current,
+        workoutHistory: workoutHistoryRef.current,
+      };
+      let localOwner = ownerUserIdRef.current;
+      let localRevision = lastSyncedRevisionRef.current;
+      let isDirty = localDirtyRef.current;
+
+      if (localOwner && localOwner !== userId) {
+        localState = { activeProgram: null, workoutHistory: [] };
+        localOwner = userId;
+        localRevision = null;
+        isDirty = false;
+        activeProgramRef.current = null;
+        workoutHistoryRef.current = [];
+        ownerUserIdRef.current = userId;
+        lastSyncedRevisionRef.current = null;
+        localDirtyRef.current = false;
+        setActiveProgram(null);
+        setWorkoutHistory([]);
+        setOwnerUserId(userId);
+        setLastSyncedRevision(null);
+        setLocalDirty(false);
+      }
+
+      if (cloudRestoreBlockedUserId === userId) {
+        setCloudSyncStatus('ready');
+        setCloudSyncMessage('已保留本机空状态，不会自动恢复旧云端计划。');
+        return;
+      }
+
+      let cloudRow = await fetchCloudSnapshot(userId);
+      if (!cloudRow) {
+        const legacy = await restoreUserDataFromSupabase(userId);
+        if (legacy) {
+          const legacyState: AppSnapshotState = {
+            activeProgram: legacy.program,
+            workoutHistory: legacy.history,
+          };
+          cloudRow = await insertInitialCloudSnapshot(userId, legacyState);
+        }
+      }
+
+      if (cloudRow && !isSnapshotSchemaSupported(cloudRow.schema_version)) {
+        throw new Error(`云端数据版本 ${cloudRow.schema_version} 暂不受支持，本机数据未被覆盖。`);
+      }
+
+      const decision = decideInitialSync({
+        userId,
+        ownerUserId: localOwner,
+        localState,
+        localDirty: isDirty,
+        lastSyncedRevision: localRevision,
+        cloudRevision: cloudRow?.revision ?? null,
+      });
+
+      if (cancelled) return;
+
+      if (decision === 'owner-mismatch') {
+        throw new Error('检测到其他账号的本机数据，已停止同步。');
+      }
+      if (decision === 'empty') {
+        ownerUserIdRef.current = userId;
+        setOwnerUserId(userId);
+        setCloudSyncStatus('ready');
+        setCloudSyncMessage('当前账号还没有训练数据。');
+        return;
+      }
+      if (decision === 'use-cloud' && cloudRow) {
+        applyCloudState(cloudRow.state, userId, cloudRow.revision, '已从云端恢复账号数据。');
+        return;
+      }
+      if (decision === 'keep-local') {
+        setCloudSyncStatus('synced');
+        setCloudSyncMessage('本机数据与云端一致。');
+        return;
+      }
+      if (decision === 'conflict' && cloudRow) {
+        showSyncConflict(localState, cloudRow);
+        return;
+      }
+      if (decision === 'upload-local' || decision === 'upload-dirty-local') {
+        ownerUserIdRef.current = userId;
+        setOwnerUserId(userId);
+        await uploadSnapshot(userId, cloudRow?.revision ?? null);
+      }
+    }
+
+    initializeSync().catch((error: unknown) => {
+      if (cancelled) return;
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(error instanceof Error ? error.message : '初始化云端同步失败。');
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    applyCloudState,
+    authReady,
+    authUser,
+    cloudRestoreBlockedUserId,
+    isLoaded,
+    showSyncConflict,
+    uploadSnapshot,
+  ]);
+
+  useEffect(() => {
+    if (!autoSyncRequested || !authUser || syncConflict) return;
+    const timer = setTimeout(() => {
+      setAutoSyncRequested(false);
+      syncNow();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [activeProgram, authUser, autoSyncRequested, syncConflict, syncNow, workoutHistory]);
 
   const createProgramFromInput = useCallback((input: CreatePlanInput) => {
     const planId = `plan-${Date.now()}`;
@@ -396,23 +860,26 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       startedDateKey: getDateKey(getTodayDateWithOffset(dateOffset)),
       completedTrainingDayCount: 0,
     };
+    setCloudRestoreBlockedUserId(null);
+    activeProgramRef.current = program;
     setActiveProgram(program);
+    markLocalDirty(false);
 
     if (authUser && supabase) {
       setCloudSyncStatus('syncing');
-      setCloudSyncMessage('正在把计划同步到 Supabase...');
+      setCloudSyncMessage('正在创建云端计划...');
       saveProgramToSupabase(program, authUser.id)
         .then((syncedProgram) => {
+          activeProgramRef.current = syncedProgram;
           setActiveProgram(syncedProgram);
-          setCloudSyncStatus('synced');
-          setCloudSyncMessage('计划已同步到 Supabase。');
+          markLocalDirty(true);
         })
         .catch((error: unknown) => {
           setCloudSyncStatus('error');
           setCloudSyncMessage(error instanceof Error ? error.message : '同步计划失败。');
         });
     }
-  }, [authUser, dateOffset]);
+  }, [authUser, dateOffset, markLocalDirty]);
 
   const value = useMemo<AppStateValue>(
     () => ({
@@ -421,9 +888,11 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       draft,
       authUser,
       authEmail: authUser?.email ?? null,
+      authReady,
       isBackendConfigured: isSupabaseConfigured,
       cloudSyncStatus,
       cloudSyncMessage,
+      syncConflict,
       updateDraft(patch) {
         setDraft((current) => {
           const next = { ...current, ...patch };
@@ -472,6 +941,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         }));
       },
       updateTrainingDay(dayId, patch) {
+        markLocalDirty();
         setActiveProgram((current) =>
           current
             ? {
@@ -482,6 +952,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         );
       },
       updateExercise(exerciseId, patch) {
+        markLocalDirty();
         setActiveProgram((current) => {
           if (!current) return null;
 
@@ -516,6 +987,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         });
       },
       updatePlan(patch) {
+        markLocalDirty();
         setActiveProgram((current) =>
           current
             ? {
@@ -529,6 +1001,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         );
       },
       addExerciseToDay(dayId, exercise = {}) {
+        markLocalDirty();
         setActiveProgram((current) =>
           current
             ? {
@@ -560,6 +1033,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         );
       },
       deleteExercise(exerciseId) {
+        markLocalDirty();
         setActiveProgram((current) =>
           current
             ? (() => {
@@ -584,7 +1058,9 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         );
       },
       loadProgram(program) {
+        activeProgramRef.current = program;
         setActiveProgram(program);
+        markLocalDirty();
       },
 
       createProgram(input) {
@@ -594,6 +1070,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         createProgramFromInput(draft);
       },
       addWorkoutHistory(record) {
+        markLocalDirty();
         const today = getTodayDateWithOffset(dateOffset);
         const recordId = record.id || `history-${Date.now()}`;
         setWorkoutHistory((current) => [
@@ -638,17 +1115,21 @@ export function AppStateProvider({ children }: PropsWithChildren) {
             authUser.id,
             trainingDayId,
           );
-          setCloudSyncStatus('synced');
-          setCloudSyncMessage('训练记录已同步到 Supabase。');
+          setCloudSyncStatus('dirty');
+          setCloudSyncMessage('训练明细已保存，正在同步账号状态...');
         } catch (error: unknown) {
           setCloudSyncStatus('error');
           setCloudSyncMessage(error instanceof Error ? error.message : '同步训练记录失败。');
+        } finally {
+          setAutoSyncRequested(true);
         }
       },
       deleteWorkoutHistory(historyId) {
+        markLocalDirty();
         setWorkoutHistory((current) => current.filter((record) => record.id !== historyId));
       },
       markCurrentWorkoutCompleted(sessionType) {
+        markLocalDirty(true);
         setActiveProgram((current) =>
           current
             ? markProgramDayCompleted(current, sessionType, getTodayDateWithOffset(dateOffset))
@@ -659,17 +1140,35 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         setDateOffset((prev) => prev + 1);
       },
       clearProgram() {
+        activeProgramRef.current = null;
+        workoutHistoryRef.current = [];
         setActiveProgram(null);
         setWorkoutHistory([]);
         setDraft(createInitialDraft());
         setDateOffset(0);
+        setCloudRestoreBlockedUserId(authUser?.id ?? null);
+        setSyncConflict(null);
+        setLocalDirty(false);
+        localDirtyRef.current = false;
+        if (authUser) {
+          setCloudSyncStatus('ready');
+          setCloudSyncMessage('本地数据已清空，不会自动恢复旧云端计划。');
+        }
       },
       deleteActivePlanOnly() {
+        activeProgramRef.current = null;
         setActiveProgram(null);
         setDraft(createInitialDraft());
         setDateOffset(0);
+        setCloudRestoreBlockedUserId(authUser?.id ?? null);
+        markLocalDirty();
+        if (authUser) {
+          setCloudSyncStatus('dirty');
+          setCloudSyncMessage('当前计划已在本机注销；创建新计划后将覆盖云端计划。');
+        }
       },
       resetProgramProgress() {
+        markLocalDirty(true);
         setActiveProgram((current) => {
           if (!current) return null;
           return {
@@ -755,6 +1254,12 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         if (!supabase) {
           return { ok: false, message: 'Supabase 环境变量未配置。' };
         }
+        if (localDirtyRef.current || syncConflict) {
+          const syncResult = await syncNow();
+          if (!syncResult.ok) {
+            return { ok: false, message: `退出前同步失败：${syncResult.message}` };
+          }
+        }
         const { error } = await supabase.auth.signOut();
         if (error) {
           setCloudSyncStatus('error');
@@ -765,12 +1270,30 @@ export function AppStateProvider({ children }: PropsWithChildren) {
         setCloudSyncMessage('已退出登录。');
         return { ok: true, message: '已退出登录。' };
       },
+      syncNow,
+      useLocalSnapshot,
+      useCloudSnapshot,
       dateOffset,
       getTodayDate() {
         return getTodayDateWithOffset(dateOffset);
       },
     }),
-    [activeProgram, authUser, cloudSyncMessage, cloudSyncStatus, draft, workoutHistory, dateOffset, createProgramFromInput],
+    [
+      activeProgram,
+      authReady,
+      authUser,
+      cloudSyncMessage,
+      cloudSyncStatus,
+      createProgramFromInput,
+      dateOffset,
+      draft,
+      markLocalDirty,
+      syncConflict,
+      syncNow,
+      useCloudSnapshot,
+      useLocalSnapshot,
+      workoutHistory,
+    ],
   );
 
   if (!isLoaded) {
@@ -790,6 +1313,83 @@ function getTodayDateWithOffset(offset: number) {
     d.setDate(d.getDate() + offset);
   }
   return d;
+}
+
+async function fetchCloudSnapshot(userId: string): Promise<CloudSnapshotRow<AppSnapshotState> | null> {
+  const client = supabase;
+  if (!client) {
+    throw new Error('Supabase 环境变量未配置。');
+  }
+
+  const { data, error } = await client
+    .from('app_state_snapshots')
+    .select('user_id, state, schema_version, revision, updated_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+
+  return data ? parseCloudSnapshotRow(data) : null;
+}
+
+async function insertInitialCloudSnapshot(
+  userId: string,
+  state: AppSnapshotState,
+): Promise<CloudSnapshotRow<AppSnapshotState>> {
+  const client = supabase;
+  if (!client) {
+    throw new Error('Supabase 环境变量未配置。');
+  }
+
+  const { data, error } = await client
+    .from('app_state_snapshots')
+    .insert({
+      user_id: userId,
+      state,
+      schema_version: SNAPSHOT_SCHEMA_VERSION,
+      revision: 1,
+      updated_at: new Date().toISOString(),
+    })
+    .select('user_id, state, schema_version, revision, updated_at')
+    .single();
+
+  if (error) {
+    const existing = await fetchCloudSnapshot(userId);
+    if (existing) {
+      return existing;
+    }
+    throw error;
+  }
+
+  return parseCloudSnapshotRow(data);
+}
+
+function parseCloudSnapshotRow(value: any): CloudSnapshotRow<AppSnapshotState> {
+  if (
+    !value ||
+    typeof value.user_id !== 'string' ||
+    typeof value.schema_version !== 'number' ||
+    (typeof value.revision !== 'number' && typeof value.revision !== 'string') ||
+    typeof value.updated_at !== 'string' ||
+    !value.state ||
+    typeof value.state !== 'object' ||
+    !Array.isArray(value.state.workoutHistory)
+  ) {
+    throw new Error('云端快照格式无效，本机数据未被覆盖。');
+  }
+
+  return {
+    user_id: value.user_id,
+    state: {
+      activeProgram: value.state.activeProgram ?? null,
+      workoutHistory: value.state.workoutHistory,
+    },
+    schema_version: Number(value.schema_version),
+    revision: Number(value.revision),
+    updated_at: value.updated_at,
+  };
 }
 
 async function saveProgramToSupabase(program: ActiveProgram, userId: string): Promise<ActiveProgram> {

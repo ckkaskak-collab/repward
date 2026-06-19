@@ -8,9 +8,11 @@
     "scheme": "hypertrophycyclelab",
     "userInterfaceStyle": "dark",
     "ios": {
+      "bundleIdentifier": "com.anhui.hypertrophycyclelab",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.anhui.hypertrophycyclelab",
       "adaptiveIcon": {
         "backgroundColor": "#090B0E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

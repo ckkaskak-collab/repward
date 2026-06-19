@@ -7,7 +7,7 @@ import { useAppState } from '@/state/appState';
 import { labColors, labRadius, labSpacing } from '@/theme/lab';
 
 export default function PlanScreen() {
-  const { activeProgram, updatePlan } = useAppState();
+  const { activeProgram, cloudSyncStatus, syncNow, updatePlan } = useAppState();
   const [cycleMenuOpen, setCycleMenuOpen] = useState(false);
 
   if (!activeProgram) {
@@ -116,6 +116,14 @@ export default function PlanScreen() {
             </View>
           );
         })}
+      </Panel>
+
+      <Panel>
+        <SectionTitle>保存修改</SectionTitle>
+        <Text style={styles.emptyText}>
+          {cloudSyncStatus === 'dirty' ? '本机有尚未同步的计划修改。' : '可手动确认当前计划已保存到账号。'}
+        </Text>
+        <ActionButton label="保存并同步" onPress={syncNow} tone="blue" />
       </Panel>
     </LabScreen>
   );

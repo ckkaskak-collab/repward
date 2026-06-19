@@ -9,7 +9,7 @@ import { ExerciseTemplate } from '@/types/training';
 
 export default function TrainingDayEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { activeProgram, addExerciseToDay, deleteExercise, updateExercise, updateTrainingDay } = useAppState();
+  const { activeProgram, addExerciseToDay, deleteExercise, syncNow, updateExercise, updateTrainingDay } = useAppState();
   const day = activeProgram?.trainingDays.find((item) => item.id === id);
   const exercises =
     activeProgram && day
@@ -54,6 +54,7 @@ export default function TrainingDayEditScreen() {
           />
         ))}
         <ActionButton label="添加动作" onPress={() => addExerciseToDay(day.id)} tone="ghost" />
+        <ActionButton label="保存并同步" onPress={syncNow} tone="blue" />
       </Panel>
     </LabScreen>
   );

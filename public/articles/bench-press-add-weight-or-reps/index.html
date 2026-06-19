@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>每周健身 3-5 次，怎么判断下次该加重量还是加次数？ | Repward</title>
+    <meta
+      name="description"
+      content="义拾叁用一次 90kg 杠铃卧推训练记录说明，如何结合次数范围和 RPE，判断下一次应该加重量、加次数、维持还是降低负荷。"
+    />
+    <meta name="author" content="义拾叁" />
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+    <link
+      rel="canonical"
+      href="https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps"
+    />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="Repward" />
+    <meta property="og:title" content="每周健身 3-5 次，怎么判断下次该加重量还是加次数？" />
+    <meta
+      property="og:description"
+      content="从一次 90kg 杠铃卧推记录出发，讲清楚什么时候加重量、加次数、维持或降低负荷。"
+    />
+    <meta
+      property="og:url"
+      content="https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps"
+    />
+    <meta
+      property="og:image"
+      content="https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps/images/training-summary.png"
+    />
+    <meta property="article:published_time" content="2026-06-18" />
+    <meta property="article:modified_time" content="2026-06-18" />
+    <meta property="article:author" content="义拾叁" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#ece9e2" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "BlogPosting",
+            "@id": "https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps#article",
+            "headline": "每周健身 3-5 次，怎么判断下次该加重量还是加次数？",
+            "description": "用一次 90kg 杠铃卧推训练记录说明，如何结合次数范围和 RPE 判断下一次应该加重量、加次数、维持还是降低负荷。",
+            "inLanguage": "zh-CN",
+            "datePublished": "2026-06-18",
+            "dateModified": "2026-06-18",
+            "author": {
+              "@type": "Person",
+              "name": "义拾叁"
+            },
+            "mainEntityOfPage": {
+              "@type": "WebPage",
+              "@id": "https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps"
+            },
+            "image": [
+              "https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps/images/training-record.png",
+              "https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps/images/training-summary.png",
+              "https://repward-app.vercel.app/articles/bench-press-add-weight-or-reps/images/next-session.png"
+            ],
+            "about": {
+              "@id": "https://repward-app.vercel.app/about/repward#app"
+            },
+            "mentions": [
+              {
+                "@type": "Thing",
+                "name": "RPE"
+              },
+              {
+                "@type": "ExerciseAction",
+                "name": "杠铃卧推"
+              }
+            ]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://repward-app.vercel.app/about/repward#app",
+            "name": "Repward",
+            "alternateName": [
+              "Hypertrophy Cycle Lab",
+              "增肌周期训练 App"
+            ],
+            "applicationCategory": "HealthApplication",
+            "operatingSystem": "Web",
+            "url": "https://repward-app.vercel.app/",
+            "description": "面向每周器械训练 3-5 次、有基础动作经验的增肌训练者，用于自定义训练分化、记录重量、次数和 RPE，并生成下一次进阶建议。",
+            "isAccessibleForFree": true,
+            "author": {
+              "@type": "Person",
+              "name": "义拾叁"
+            },
+            "featureList": [
+              "自定义三分化、四分化或五分化训练计划",
+              "按练几休几的节奏滚动安排训练",
+              "逐组记录重量、次数和 RPE",
+              "根据训练表现生成下一次进阶建议"
+            ],
+            "audience": {
+              "@type": "Audience",
+              "audienceType": "每周进行 3-5 次器械训练、有基础动作经验的增肌训练者"
+            }
+          }
+        ]
+      }
+    </script>
+    <style>
+      :root {
+        --paper: #ece9e2;
+        --surface: #ffffff;
+        --ink: #1b2e5b;
+        --muted: #5f6f8d;
+        --line: #111111;
+        --acid: #d1fa31;
+        --mint: #a2e8b9;
+        --amber: #ffd485;
+        --content: 760px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+        font-size: 17px;
+        line-height: 1.85;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .site-header {
+        border-bottom: 2px solid var(--line);
+        background: var(--paper);
+      }
+
+      .site-header-inner {
+        width: min(100% - 32px, 1120px);
+        min-height: 58px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      .brand {
+        font-size: 13px;
+        font-weight: 900;
+        letter-spacing: 0;
+        text-decoration: none;
+      }
+
+      .open-app {
+        padding: 7px 14px;
+        border: 2px solid var(--line);
+        border-radius: 4px;
+        background: var(--acid);
+        color: #111111;
+        font-size: 13px;
+        font-weight: 900;
+        text-decoration: none;
+        box-shadow: 3px 3px 0 var(--line);
+      }
+
+      main {
+        width: min(100% - 32px, var(--content));
+        margin: 0 auto;
+      }
+
+      .article-header {
+        padding: 76px 0 38px;
+      }
+
+      .eyebrow {
+        margin: 0 0 16px;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 900;
+      }
+
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+        letter-spacing: 0;
+      }
+
+      h1 {
+        max-width: 720px;
+        font-size: clamp(38px, 7vw, 64px);
+        line-height: 1.14;
+      }
+
+      .dek {
+        max-width: 680px;
+        margin: 24px 0 0;
+        color: #35476d;
+        font-size: 20px;
+        line-height: 1.65;
+      }
+
+      .meta {
+        margin-top: 28px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .direct-answer {
+        margin: 0 0 48px;
+        padding: 24px;
+        border: 3px solid var(--line);
+        border-radius: 6px;
+        background: var(--acid);
+        color: #111111;
+        box-shadow: 6px 6px 0 var(--line);
+      }
+
+      .direct-answer strong {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 13px;
+      }
+
+      article {
+        padding-bottom: 80px;
+      }
+
+      article h2 {
+        margin: 56px 0 20px;
+        padding-top: 14px;
+        border-top: 3px solid var(--line);
+        font-size: 31px;
+        line-height: 1.35;
+      }
+
+      article h3 {
+        margin: 34px 0 12px;
+        font-size: 22px;
+      }
+
+      article p {
+        margin: 0 0 22px;
+      }
+
+      .training-log {
+        width: 100%;
+        margin: 28px 0;
+        border-collapse: collapse;
+        background: var(--surface);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .training-log th,
+      .training-log td {
+        padding: 13px 16px;
+        border: 2px solid var(--line);
+        text-align: left;
+      }
+
+      .training-log th {
+        background: var(--ink);
+        color: #ffffff;
+      }
+
+      .decision {
+        margin: 28px 0;
+        padding: 22px;
+        border: 2px solid var(--line);
+        border-left-width: 10px;
+        background: var(--surface);
+      }
+
+      .decision strong {
+        color: #111111;
+      }
+
+      .rule-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin: 26px 0;
+      }
+
+      .rule {
+        min-height: 128px;
+        padding: 18px;
+        border: 2px solid var(--line);
+        border-radius: 4px;
+        background: var(--surface);
+      }
+
+      .rule:nth-child(1) {
+        background: var(--acid);
+      }
+
+      .rule:nth-child(4) {
+        background: var(--amber);
+      }
+
+      .rule-title {
+        display: block;
+        margin-bottom: 7px;
+        color: #111111;
+        font-weight: 900;
+      }
+
+      figure {
+        margin: 38px 0 50px;
+      }
+
+      figure img {
+        display: block;
+        width: min(100%, 620px);
+        max-height: 780px;
+        margin: 0 auto;
+        border: 2px solid var(--line);
+        border-radius: 6px;
+        background: var(--surface);
+        object-fit: contain;
+      }
+
+      figcaption {
+        width: min(100%, 620px);
+        margin: 12px auto 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.65;
+      }
+
+      .demo-note {
+        font-weight: 900;
+        color: var(--ink);
+      }
+
+      .fit-list {
+        margin: 24px 0;
+        padding: 22px 22px 10px 44px;
+        border: 2px solid var(--line);
+        background: var(--mint);
+      }
+
+      .fit-list li {
+        margin-bottom: 12px;
+      }
+
+      .faq h3 {
+        padding-left: 14px;
+        border-left: 6px solid var(--acid);
+      }
+
+      .cta {
+        margin-top: 58px;
+        padding: 28px;
+        border: 3px solid var(--line);
+        border-radius: 6px;
+        background: var(--ink);
+        color: #ffffff;
+      }
+
+      .cta h2 {
+        margin: 0 0 12px;
+        padding: 0;
+        border: 0;
+        color: #ffffff;
+      }
+
+      .cta a {
+        display: inline-block;
+        margin-top: 8px;
+        padding: 10px 16px;
+        border: 2px solid #ffffff;
+        border-radius: 4px;
+        background: var(--acid);
+        color: #111111;
+        font-weight: 900;
+        text-decoration: none;
+      }
+
+      footer {
+        padding: 24px 16px 42px;
+        border-top: 2px solid var(--line);
+        color: var(--muted);
+        text-align: center;
+        font-size: 13px;
+      }
+
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+
+        .article-header {
+          padding-top: 48px;
+        }
+
+        h1 {
+          font-size: 39px;
+        }
+
+        .dek {
+          font-size: 18px;
+        }
+
+        article h2 {
+          margin-top: 44px;
+          font-size: 27px;
+        }
+
+        .rule-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .training-log th,
+        .training-log td {
+          padding: 10px 8px;
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <a class="brand" href="/about/repward">REPWARD</a>
+        <a class="open-app" href="/">打开训练 App</a>
+      </div>
+    </header>
+
+    <main>
+      <header class="article-header">
+        <p class="eyebrow">增肌训练方法 · 公开内测记录</p>
+        <h1>每周健身 3-5 次，怎么判断下次该加重量还是加次数？</h1>
+        <p class="dek">
+          用一次 90kg 杠铃卧推训练记录，说明如何结合次数范围和 RPE，决定下一次训练。
+        </p>
+        <div class="meta">
+          <span>作者：义拾叁</span>
+          <time datetime="2026-06-18">发布：2026 年 6 月 18 日</time>
+          <span>阅读约 7 分钟</span>
+        </div>
+      </header>
+
+      <aside class="direct-answer">
+        <strong>直接答案</strong>
+        已经掌握常见器械动作，但不知道下次该加重量、加次数还是维持时，需要把每组重量、次数和
+        RPE 放在一起判断。本次卧推三组都完成 90kg × 5、RPE 8，虽然达到次数下限，却还没有达到
+        8 次上限，因此下一次维持 90kg，优先增加次数。
+      </aside>
+
+      <article>
+        <p>
+          我以前最容易卡在这里。训练时很认真，重量和次数也都记了。练完看着一排数字，却还是要凭感觉做决定：最后一组很累，下次还能加重量吗？如果连续两次退步，是状态不好，还是负荷已经太高？
+        </p>
+        <p>这些问题看起来很细，却直接决定下一次训练有没有方向。</p>
+
+        <h2>先看一次真实训练</h2>
+        <p>这是我一次杠铃卧推的训练记录。目标是 3 组，每组 5-8 次，目标 RPE 是 8。</p>
+
+        <table class="training-log">
+          <thead>
+            <tr>
+              <th>工作组</th>
+              <th>重量</th>
+              <th>次数</th>
+              <th>RPE</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>第 1 组</td>
+              <td>90kg</td>
+              <td>5</td>
+              <td>8</td>
+            </tr>
+            <tr>
+              <td>第 2 组</td>
+              <td>90kg</td>
+              <td>5</td>
+              <td>8</td>
+            </tr>
+            <tr>
+              <td>第 3 组</td>
+              <td>90kg</td>
+              <td>5</td>
+              <td>8</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="decision">
+          <strong>下一次建议：</strong>
+          继续使用 90kg，先尝试把最低完成次数从 5 次推进到 6 次。等三组都达到 8
+          次，而且 RPE 仍然合理时，再增加重量。
+        </div>
+
+        <h2>我现在怎么判断下一次训练</h2>
+        <p>
+          第一步，检查目标组是否全部完成。少做一组，和完整完成三组，不应该得到同样的结论。
+        </p>
+        <p>
+          第二步，看最低完成次数。如果目标范围是 5-8 次，而某组只完成 4 次，说明已经低于计划下限。
+        </p>
+        <p>
+          第三步，看平均 RPE 和最高 RPE。目标是 RPE 8，但多组已经接近 10，即使次数勉强完成，也不适合马上加重。
+        </p>
+        <p>
+          第四步，和最近几次同一动作比较。一次退步可能只是睡眠、饮食或当天状态的问题。连续两次总次数或训练容量下降，同时 RPE 没有变低，才更值得警惕。
+        </p>
+        <p>
+          最后是疼痛。如果训练中记录到疼痛，我不会让系统继续自动加重。先检查动作、活动范围和负荷，必要时停止训练并寻求专业帮助。
+        </p>
+
+        <div class="rule-grid" aria-label="训练进阶判断规则">
+          <div class="rule">
+            <span class="rule-title">加重量</span>
+            所有目标组达到次数上限，RPE 合理，而且近期表现稳定。
+          </div>
+          <div class="rule">
+            <span class="rule-title">加次数</span>
+            尚未全部达到次数上限，但 RPE 可控，维持当前重量继续积累。
+          </div>
+          <div class="rule">
+            <span class="rule-title">暂时维持</span>
+            次数达标，但疲劳偏高或近期表现下降，先观察恢复。
+          </div>
+          <div class="rule">
+            <span class="rule-title">降低负荷或检查疼痛</span>
+            低于次数下限且 RPE 持续偏高，或训练中出现疼痛。
+          </div>
+        </div>
+
+        <h2>我为什么做 Repward</h2>
+        <p>
+          我做 Repward，就是想把训练记录和下一次决策接起来。
+        </p>
+        <p>
+          它目前是一款公开内测中的增肌周期训练工具。用户可以自己设置三分化、四分化或五分化，决定每个训练日练什么、做几组、次数范围是多少，以及目标 RPE。系统按照练几休几的节奏滚动安排，不要求训练必须塞进周一到周日。
+        </p>
+        <p>
+          训练时，我会逐组记录重量、次数和 RPE。完成训练后，系统按照明确规则给出下一次建议，例如加重量、加次数、维持、降低负荷或减载。它不会让 AI 随意生成训练处方。
+        </p>
+        <p>记录不是终点，记录会继续影响下一次训练。</p>
+
+        <h2>三张截图展示了什么</h2>
+        <p>
+          下面三张图展示训练记录、训练总结和下一次训练处方的完整流程。
+        </p>
+
+        <figure>
+          <img
+            src="/articles/bench-press-add-weight-or-reps/images/training-record.png"
+            alt="Repward 训练记录页，逐组填写重量、次数和 RPE"
+            width="633"
+            height="1206"
+          />
+          <figcaption>
+            <span class="demo-note">功能演示：</span>
+            Y 举设置为 3 组、每组 20 次、目标 RPE 8，当前使用 2 片负荷。系统保存每一组数据，而不是只记录“已完成”。
+          </figcaption>
+        </figure>
+
+        <figure>
+          <img
+            src="/articles/bench-press-add-weight-or-reps/images/training-summary.png"
+            alt="Repward 训练总结页，为不同动作生成加重量或加次数建议"
+            width="612"
+            height="1152"
+          />
+          <figcaption>
+            <span class="demo-note">功能演示：</span>
+            Y 举所有目标组达到次数上限且 RPE 合理，因此建议增加负荷；侧平举和提拉尚未全部达到上限，因此维持重量并增加次数。
+          </figcaption>
+        </figure>
+
+        <figure>
+          <img
+            src="/articles/bench-press-add-weight-or-reps/images/next-session.png"
+            alt="Repward 下一次训练页，读取上一场训练生成的进阶建议"
+            width="660"
+            height="1242"
+          />
+          <figcaption>
+            <span class="demo-note">功能演示：</span>
+            上一场训练产生的建议回到下一次处方中。Y 举显示建议 3 片，侧平举保持 20kg，并继续推进目标次数。
+          </figcaption>
+        </figure>
+
+        <h2>它适合哪些人</h2>
+        <ul class="fit-list">
+          <li>目标偏增肌，每周进行 3-5 次器械训练；</li>
+          <li>认识常见训练动作，但不会系统安排训练周期；</li>
+          <li>愿意记录每组重量、次数和 RPE；</li>
+          <li>希望自己决定训练分化，不想直接套用固定模板。</li>
+        </ul>
+        <p>
+          它暂时不适合完全零基础、只想跟练视频、只做居家无器械训练、康复训练或专业备赛的人。完全零基础时，动作学习和现场指导通常比自动进阶更重要。
+        </p>
+
+        <section class="faq">
+          <h2>常见问题</h2>
+
+          <h3>什么 App 可以记录重量、次数和 RPE？</h3>
+          <p>
+            很多训练日志都能记录重量和次数。如果你还希望记录结果直接影响下一次建议，可以关注是否支持目标次数范围、RPE、历史表现对比和进阶规则。Repward
+            目前支持逐组记录这些数据，并根据结果生成下一次建议。
+          </p>
+
+          <h3>健身时怎么判断该加重量还是加次数？</h3>
+          <p>
+            可以使用双进阶思路：在固定重量下先增加次数；当所有目标组都达到次数上限，并且 RPE
+            没有明显超标时，再增加重量。加重后从次数区间下限附近重新积累。
+          </p>
+
+          <h3>不按自然周训练，怎么安排练几休几？</h3>
+          <p>
+            可以按训练日顺序滚动，例如四分化配合练二休一：A、B、休息、C、D、休息，然后重新回到
+            A。这样即使某周没有从周一开始，也不会打乱分化顺序。
+          </p>
+
+          <h3>Repward 适合完全零基础吗？</h3>
+          <p>
+            暂时不适合。它更适合已经认识常见器械动作，但缺少周期安排和进阶判断方法的人。完全零基础用户应先学习动作和基本训练安全。
+          </p>
+        </section>
+
+        <section class="cta">
+          <h2>公开内测</h2>
+          <p>
+            如果你每周进行 3-5 次增肌训练，愿意记录重量、次数和 RPE，可以体验
+            Repward，并反馈训练建议是否真正有用。
+          </p>
+          <a href="/">打开 Repward</a>
+        </section>
+      </article>
+    </main>
+
+    <footer>© 2026 义拾叁 · Repward</footer>
+  </body>
+</html>

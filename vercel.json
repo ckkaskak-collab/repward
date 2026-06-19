@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/about/repward",
+      "destination": "/about/repward/index.html"
+    },
+    {
+      "source": "/articles/bench-press-add-weight-or-reps",
+      "destination": "/articles/bench-press-add-weight-or-reps/index.html"
+    }
+  ]
+}

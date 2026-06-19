@@ -3,6 +3,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 
+import { AuthGate } from '@/components/auth-gate';
 import { AppStateProvider } from '@/state/appState';
 import { labColors } from '@/theme/lab';
 
@@ -14,12 +15,14 @@ export default function RootLayout() {
   return (
     <AppStateProvider>
       <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: labColors.background },
-        }}
-      />
+      <AuthGate>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: labColors.background },
+          }}
+        />
+      </AuthGate>
     </AppStateProvider>
   );
 }

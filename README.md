@@ -1,8 +1,8 @@
-# 增肌周期训练 App
+# Repward
 
 Expo + React Native + TypeScript 本地原型，用来验证“自定义训练分化 -> 今日训练 -> 逐组记录 -> 生成下次进阶建议”的增肌训练闭环。
 
-当前版本是本地优先 MVP，已接入 Supabase 写入雏形，但还不是完整云同步生产 App。
+当前版本是本地优先 MVP，已接入 `AsyncStorage` 本地持久化、Supabase 训练明细写入和账号状态快照同步，但还不是带离线队列的完整云同步生产 App。
 
 ## 快速开始
 
@@ -21,6 +21,26 @@ npm run lint
 npx tsc --noEmit
 ```
 
+## 公开 Web 内容
+
+训练 App 首页仍受登录门保护。面向搜索引擎、AI 摘要工具和未登录访客的内容放在 `public/`，由 Expo Web 静态导出复制到 `dist/`。
+
+当前公开文章：
+
+- 路径：`/articles/bench-press-add-weight-or-reps`
+- 源文件：`public/articles/bench-press-add-weight-or-reps/index.html`
+- 图片：`public/articles/bench-press-add-weight-or-reps/images/`
+- 抓取入口：`public/sitemap.xml`、`public/robots.txt`
+
+当前品牌实体页：
+
+- 路径：`/about/repward`
+- 源文件：`public/about/repward/index.html`
+- 官方地址：`https://repward-app.vercel.app/about/repward`
+- 早期名称只保留在隐藏结构化数据中，公开正文统一使用 `Repward`。
+
+发布和验证步骤见 `docs/public-content.md`。
+
 ## 当前已实现
 
 - 无计划首页：引导创建计划、查看示例计划、阅读训练概念。
@@ -35,17 +55,18 @@ npx tsc --noEmit
 - 历史页：展示训练日历、本地训练记录和每次训练组明细。
 - 设置页：管理本地数据、调试推进日期、Supabase 登录/注册/退出。
 - 本地持久化：计划、草稿、历史和进度通过 `AsyncStorage` 保存。
-- 云端写入：登录后创建计划会写入 Supabase；完成训练或恢复记录会写入 Supabase 的 session/log/suggestion 表。
+- 跨设备同步：登录后会用账号状态快照同步计划和历史；本机与云端同时变化时必须手动选择保留哪一份。
+- 云端明细：创建计划、完成训练和恢复记录仍会写入 Supabase 的计划/session/log/suggestion 表。
 
 ## 当前限制
 
-- Supabase 目前只做增量写入；App 启动时还不会从云端恢复计划和历史。
-- 已有本地计划如果是在登录前创建的，可能没有云端 ID，需要后续补“本地计划上传/绑定”流程。
-- 计划页编辑动作、节奏、减载状态后，还没有同步回 Supabase。
+- 同步采用整份账号快照，不做字段级自动合并；冲突时由用户选择本机或云端版本。
+- 计划编辑后需要点击“保存并同步”；训练完成、恢复记录和进度重置会自动请求同步。
+- 仍未实现离线重试队列、后台同步和实时订阅。
 - 训练总结会随历史记录持久化；`src/state/workoutStore.ts` 的内存 `Map` 仍作为当前会话兜底缓存存在。
 - 漏练顺延已有基础排程处理，但还没有明确的“跳过/改为休息”用户入口。
-- 规则测试已有基础文件，但减载/降负荷相关断言仍保持原先待对齐状态。
-- 还没有页面流程测试、离线同步重试、冲突处理和 EAS 发布配置。
+- 规则测试已有基础文件，覆盖进阶和排程核心路径；还没有页面流程测试。
+- 已有基础 `app.json` / `eas.json` 配置，但还没有实际 EAS preview build、离线同步重试和冲突处理验证。
 
 ## 项目结构
 
@@ -66,5 +87,6 @@ docs/                     产品、页面流、技术方案和开发路线图
 - `docs/app-flow-v0.md`：页面流、禁止行为和 v0 优先级。
 - `docs/technical-plan-v0.md`：技术路线和后续 Supabase 目标架构。
 - `docs/mobile-app-feature-roadmap.md`：下一批功能开发顺序和验收标准。
+- `docs/public-content.md`：公开静态内容的路径、发布和验证方式。
 
 开发新功能前，先读 `docs/product-v0.md`、`docs/app-flow-v0.md`，再读 roadmap 中对应功能块。
